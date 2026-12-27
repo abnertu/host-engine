@@ -52,11 +52,14 @@ class Task:
         """Report progress; values are clamped to `[0, total]`."""
         if self._finished:
             return
+
         if total is not None:
             self.total = max(0, total)
+
         self.completed = max(0, completed)
         if self.total is not None:
             self.completed = min(self.completed, self.total)
+
         self._owner.refresh()
 
     def finish(self, status: str = "done") -> None:
@@ -92,6 +95,7 @@ class Progress:
         except Exception:
             terminal = False
             self._disabled = True
+
         self._animated = (
             terminal
             and not verbose
@@ -123,6 +127,7 @@ class Progress:
     def _safe(self, operation: Callable[[], object]) -> None:
         if self._disabled:
             return
+
         try:
             operation()
         except Exception:
@@ -144,11 +149,13 @@ class Progress:
         current = task or self.active()
         if current is None:
             return Text("")
+
         width = max(1, self._console.width - 1)
         elapsed = f"{max(0.0, time.monotonic() - current.started):.1f}s"
         label = Text(current.label, style=STATUS_STYLES.get(status or "", "bold"))
         if width < COMPACT_WIDTH:
             return self._compact_row(label, elapsed, status, width)
+
         return self._table_row(current, label, elapsed, status, width)
 
     def _icons(self) -> dict[str, str]:
@@ -162,6 +169,7 @@ class Progress:
         line.append_text(label)
         line.append(f"  {elapsed}", style="dim")
         line.truncate(width, overflow="ellipsis" if self._unicode else "crop")
+
         return line
 
     def _table_row(
@@ -177,18 +185,22 @@ class Progress:
         if show_bar:
             table.add_column(width=min(22, width // 4))
             table.add_column(justify="right", no_wrap=True)
+
         table.add_column(justify="right", no_wrap=True)
         icon: RenderableType = task.spinner
         if status:
             icon = Text(self._icons()[status], style=STATUS_STYLES[status])
+
         cells: list[RenderableType] = [icon, label]
         if show_bar and task.total is not None:  # Repeated for type narrowing.
             cells += [
                 self._bar(task, task.total),
                 Text(f"{task.completed}/{task.total}", style="cyan"),
             ]
+
         cells.append(Text(elapsed, style="dim"))
         table.add_row(*cells)
+
         return table
 
     @staticmethod
@@ -213,6 +225,7 @@ class Progress:
             if not self._animated or self._suspended or self._closed or not self._tasks:
                 self._stop()
                 return
+
             if self._live is None:
                 self._live = Live(
                     console=self._console,
@@ -240,10 +253,13 @@ class Progress:
         task = Task(self, _clean(label), max(0, total) if total is not None else None)
         if not self._unicode:
             task.spinner = Spinner("line", style="cyan")
+
         self._tasks.append(task)
         if not self._animated:
             self._safe(lambda: self._plain(task, "start"))
+
         self.refresh()
+
         return task
 
     @contextmanager
@@ -264,10 +280,12 @@ class Progress:
         self._safe(self._stop)
         if task in self._tasks:
             self._tasks.remove(task)
+
         if self._animated:
             self._safe(lambda: self._console.print(self._row(task, status)))
         else:
             self._safe(lambda: self._plain(task, status))
+
         self.refresh()
 
     def suspend(self) -> None:
@@ -294,4 +312,5 @@ class Progress:
         self._closed = True
         for task in reversed(self._tasks.copy()):
             task.finish("failed")
+
         self._safe(self._stop)

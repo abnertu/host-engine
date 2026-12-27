@@ -16,6 +16,7 @@ def validate[T](schema: type[T], data: Any, name: str = "manifest") -> T:
     """
     if not isinstance(data, dict):
         raise Conflict(f"{name} is not a JSON object")
+
     keys = set(cast("dict[str, Any]", data))
     required: frozenset[str] = getattr(schema, "__required_keys__", frozenset())
     optional: frozenset[str] = getattr(schema, "__optional_keys__", frozenset())
@@ -27,4 +28,5 @@ def validate[T](schema: type[T], data: Any, name: str = "manifest") -> T:
             *(["unknown " + ", ".join(unknown)] if unknown else []),
         ]
         raise Conflict(f"{name} does not match the adapter: {'; '.join(details)}")
+
     return cast(T, data)

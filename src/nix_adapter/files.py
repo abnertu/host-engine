@@ -28,18 +28,23 @@ def assignments(text: str, *, source: str) -> dict[str, str]:
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
+
         location = f"{source}:{number}"
         match = ASSIGNMENT.fullmatch(line)
         if not match:
             raise Conflict(f"unsupported shared configuration syntax at {location}")
+
         key, raw = match.groups()
         try:
             words = shlex.split(raw, comments=True)
         except ValueError:
             raise Conflict(f"invalid quoting of {key} at {location}") from None
+
         if len(words) > 1 or key in result or any(c in raw for c in SHELL_EXPANSION):
             raise Conflict(f"ambiguous assignment of {key} at {location}")
+
         result[key] = words[0] if words else ""
+
     return result
 
 
@@ -59,13 +64,16 @@ def replace_keys(text: str, desired: dict[str, str], *, source: str) -> str:
             lines.append(f"{key}={shlex.quote(remaining.pop(key))}\n")
         else:
             lines.append(line)
+
     result = "".join(lines)
     if remaining:
         if result and not result.endswith("\n"):
             result += "\n"
+
         result += "".join(
             f"{key}={shlex.quote(value)}\n" for key, value in remaining.items()
         )
+
     return result
 
 
@@ -84,10 +92,12 @@ def locale_gen(text: str, locales: list[str], *, block: str, source: str) -> str
         if line.strip() == begin:
             if inside or seen:
                 raise Conflict(f"duplicate managed block {block} in {source}")
+
             inside, seen = True, True
         elif line.strip() == end:
             if not inside:
                 raise Conflict(f"unmatched end of managed block {block} in {source}")
+
             inside = False
         elif not inside:
             entry = line.split("#", 1)[0].strip()
@@ -95,9 +105,12 @@ def locale_gen(text: str, locales: list[str], *, block: str, source: str) -> str
                 raise Conflict(
                     f"unsupported locale generator syntax in {source}: {entry}"
                 )
+
             outside.append(line)
+
     if inside:
         raise Conflict(f"unterminated managed block {block} in {source}")
+
     prefix = "".join(outside)
     enabled = {line.split("#", 1)[0].strip() for line in prefix.splitlines()}
     additions = [
@@ -105,6 +118,7 @@ def locale_gen(text: str, locales: list[str], *, block: str, source: str) -> str
     ]
     if prefix and not prefix.endswith("\n"):
         prefix += "\n"
+
     return (
         prefix + begin + "\n" + "".join(line + "\n" for line in additions) + end + "\n"
     )
@@ -122,6 +136,7 @@ def ini(text: str, *, source: str) -> dict[tuple[str, str], str]:
         value = line.strip()
         if not value or value.startswith(("#", ";")):
             continue
+
         if value.startswith("[") and value.endswith("]"):
             section = value[1:-1]
         elif section and "=" in value and not value.endswith("\\"):
@@ -129,11 +144,13 @@ def ini(text: str, *, source: str) -> dict[tuple[str, str], str]:
             pair = (section, key.strip())
             if pair in result:
                 raise Conflict(f"duplicate key [{section}] {pair[1]} in {source}")
+
             result[pair] = val.strip()
         else:
             raise Conflict(
                 f"unsupported systemd configuration syntax in {source}: {value}"
             )
+
     return result
 
 
@@ -162,6 +179,7 @@ class Files:
             raise Conflict(
                 f"pending marker template lacks {{action}}: {pending_template}"
             )
+
         self.pending_template = pending_template
 
     def with_pending_template(self, template: str) -> Files:
@@ -185,26 +203,31 @@ class Files:
         relative = Path(name)
         if not relative.is_absolute() or ".." in relative.parts:
             raise Conflict(f"invalid private system path: {name}")
+
         path = self.root / str(relative).lstrip("/")
         for parent in reversed([path, *path.parents]):
             if parent == self.root or not parent.is_relative_to(self.root):
                 continue
+
             if parent.is_symlink() and not (parent == path and symlink_leaf):
                 raise Conflict(
                     f"symlink in managed system path: {self.system_name(parent)}"
                 )
+
             if parent != path and parent.exists():
                 info = parent.stat()
                 if not stat.S_ISDIR(info.st_mode):
                     raise Conflict(
                         f"non-directory in managed system path: {self.system_name(parent)}"
                     )
+
                 if info.st_uid != self.identity[0] or info.st_mode & 0o022:
                     raise Conflict(
                         "unsafe ownership or permissions in system path: "
                         f"{self.system_name(parent)} (owner {info.st_uid}, "
                         f"mode {stat.S_IMODE(info.st_mode):04o})"
                     )
+
         return path
 
     def read(self, name: str) -> str:
@@ -216,8 +239,10 @@ class Files:
         path = self.path(name)
         if not path.exists():
             return ""
+
         if not path.is_file():
             raise Conflict(f"managed configuration is not a regular file: {name}")
+
         try:
             return path.read_text()
         except UnicodeError:
@@ -232,7 +257,9 @@ class Files:
         path = self.path(name)
         if not path.exists():
             return False
+
         info = path.stat()
+
         return (
             old == text
             and stat.S_IMODE(info.st_mode) == mode
@@ -246,6 +273,7 @@ class Files:
         """
         if self.matches(name, text, mode):
             return False
+
         path = self.path(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(
@@ -258,10 +286,12 @@ class Files:
                 stream.write(text)
                 stream.flush()
                 os.fsync(stream.fileno())
+
             os.replace(temporary, path)
             self.sync_dir(path.parent)
         finally:
             Path(temporary).unlink(missing_ok=True)
+
         return True
 
     def read_bytes(self, name: str) -> bytes | None:
@@ -273,8 +303,10 @@ class Files:
         path = self.path(name, symlink_leaf=True)
         if not os.path.lexists(path):
             return None
+
         if not stat.S_ISREG(path.lstat().st_mode):
             raise Conflict(f"managed path is not a regular file: {name}")
+
         return path.read_bytes()
 
     def read_link(self, name: str) -> str | None:
@@ -285,8 +317,10 @@ class Files:
         path = self.path(name, symlink_leaf=True)
         if not os.path.lexists(path):
             return None
+
         if not path.is_symlink():
             raise Conflict(f"managed path is not a symlink: {name}")
+
         return os.readlink(path)
 
     def _replaceable(self, name: str) -> Path:
@@ -294,6 +328,7 @@ class Files:
         path = self.path(name, symlink_leaf=True)
         if os.path.lexists(path) and stat.S_ISDIR(path.lstat().st_mode):
             raise Conflict(f"managed path is a directory: {name}")
+
         return path
 
     def write_bytes(self, name: str, data: bytes, mode: int = 0o644) -> bool:
@@ -312,6 +347,7 @@ class Files:
                 and path.read_bytes() == data
             ):
                 return False
+
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(
             prefix=TEMPORARY_PREFIX, dir=path.parent
@@ -323,10 +359,12 @@ class Files:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
+
             os.replace(temporary, path)
             self.sync_dir(path.parent)
         finally:
             Path(temporary).unlink(missing_ok=True)
+
         return True
 
     def write_link(self, name: str, target: str) -> bool:
@@ -344,6 +382,7 @@ class Files:
                 and (info.st_uid, info.st_gid) == self.identity
             ):
                 return False
+
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.parent / f"{TEMPORARY_PREFIX}{secrets.token_hex(8)}"
         os.symlink(target, temporary)
@@ -354,6 +393,7 @@ class Files:
         finally:
             if os.path.lexists(temporary):
                 temporary.unlink()
+
         return True
 
     @staticmethod
@@ -375,6 +415,7 @@ class Files:
         resolved = candidate.resolve()
         if not resolved.is_relative_to(base):
             raise Conflict(f"zoneinfo alias {name} escapes the native database")
+
         return resolved.is_file()
 
     def metadata_matches(self, name: str, symlink: bool = False) -> bool:
@@ -385,7 +426,9 @@ class Files:
         path = self.path(name, symlink_leaf=symlink)
         if not path.exists() and not path.is_symlink():
             return False
+
         info = path.lstat()
+
         return (info.st_uid, info.st_gid) == self.identity and (
             symlink or stat.S_IMODE(info.st_mode) == 0o644
         )
@@ -400,8 +443,11 @@ class Files:
             os.chown(path, *self.identity, follow_symlinks=False)
             if not symlink:
                 os.chmod(path, 0o644, follow_symlinks=False)
+
             self.sync_dir(path.parent)
+
             return True
+
         return False
 
     def marker(self, action: str) -> str:
@@ -412,12 +458,14 @@ class Files:
         """
         if self.pending_template is None:
             raise Conflict(f"no pending marker template for action {action}")
+
         return self.pending_template.format(action=action)
 
     def pending(self, action: str) -> bool:
         """Whether the pending marker for `action` exists."""
         name = self.marker(action)
         self.read(name)
+
         return self.path(name).exists()
 
     def mark(self, action: str, value: str = "pending\n") -> None:
@@ -445,6 +493,7 @@ class Files:
         for source in self.systemd_sources(name):
             if source != target and not self._masked(source):
                 self._check_agreement(name, source, desired)
+
         return target
 
     def systemd_sources(self, name: str) -> list[str]:
@@ -469,6 +518,7 @@ class Files:
             if directory.exists():
                 for path in directory.glob("*.conf"):
                     dropins[path.name] = self.system_name(path)
+
         return ([main] if main else []) + [dropins[key] for key in sorted(dropins)]
 
     def _masked(self, source: str) -> bool:

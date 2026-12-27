@@ -47,9 +47,11 @@ def operation_lock(
                 if timeout is not None and (time.monotonic() - start_time) < timeout:
                     time.sleep(0.05)
                     continue
+
                 raise Conflict(
                     f"another {label} is already running (lock {lock_path})"
                 ) from None
+
         yield
     finally:
         os.close(descriptor)

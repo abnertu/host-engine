@@ -36,5 +36,7 @@ def render(changes: Iterable[Change], name: str, *, color: bool = False) -> str:
         line = f"{change.kind} {change.text}"
         lines.append(styled(line, STYLES[change.kind], color=color))
         pending += change.kind in PENDING_KINDS
+
     lines.append(styled(f"{name} plan: {pending} changes.", "1", color=color))
+
     return "\n".join(lines)

@@ -39,11 +39,14 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         path = self.path(key)
         if path.is_symlink() or not path.is_file():
             raise Conflict(f"path {key} must be a regular file")
+
         info = path.stat()
         if info.st_nlink != 1 or (info.st_uid != 0 and self.root == Path("/")):
             raise Conflict(f"path {key} has unsafe ownership")
+
         if stat.S_IMODE(info.st_mode) & mode_mask:
             raise Conflict(f"path {key} has unsafe permissions")
+
         return path
 
     def write_unit(
@@ -62,26 +65,31 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         """
         if not isinstance(unit, str):
             raise Conflict(f"unit content for {path} is not text")
+
         if path.exists() and (
             path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1
         ):
             raise Conflict(f"unit {path.name} has conflicting type")
+
         if path.exists() and not receipt.exists() and path.read_text() != unit:
             raise Conflict(
                 f"existing unit {path.name} requires removal before adoption"
             )
+
         if (
             path.exists()
             and path.read_text() == unit
             and stat.S_IMODE(path.stat().st_mode) == mode
         ):
             return False
+
         pending.touch()
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_name(f".{path.name}.pending")
         temporary.write_text(unit)
         temporary.chmod(mode)
         os.replace(temporary, path)
+
         return True
 
     def ensure_metadata(self, path: Path, user: str, group: str, mode: int) -> None:
@@ -96,6 +104,7 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
             current = self.native.run("stat", "-c", "%U:%G", str(path)).stdout.strip()
             if current != desired:
                 self.native.run("chown", desired, str(path))
+
         if stat.S_IMODE(info.st_mode) != mode:
             self.native.run("chmod", f"{mode:04o}", str(path))
 
@@ -122,14 +131,17 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         if user_res.returncode == 0:
             if group_res.returncode != 0:
                 raise Conflict(f"existing account {username} has no dedicated group")
+
             fields = user_res.stdout.strip().split(":")
             if len(fields) != 7 or fields[5:] != [home_dir, shell]:
                 raise Conflict(f"existing account {username} has conflicting identity")
+
             primary = self.native.run("id", "-gn", username).stdout.strip()
             if primary != group_name:
                 raise Conflict(
                     f"existing account {username} has conflicting primary group"
                 )
+
             return
 
         if not create:

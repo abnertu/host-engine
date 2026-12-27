@@ -22,6 +22,7 @@ def directory_fd(path: Path, *, create: bool = False):
     """
     if not path.is_absolute() or ".." in path.parts:
         raise Conflict(f"managed path must be absolute without traversal: {path}")
+
     fd = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
         for part in path.parts[1:]:
@@ -35,6 +36,7 @@ def directory_fd(path: Path, *, create: bool = False):
                     raise Conflict(
                         f"failed to create directory {part} of {path}: {error}"
                     ) from None
+
             try:
                 child = os.open(
                     part,
@@ -47,8 +49,10 @@ def directory_fd(path: Path, *, create: bool = False):
                 raise Conflict(
                     f"failed to open directory {part} of {path}: {error}"
                 ) from None
+
             os.close(fd)
             fd = child
+
         yield fd
     finally:
         os.close(fd)
@@ -74,6 +78,7 @@ def regular_file(
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
             raise Conflict(f"managed file {name} has an unexpected type or hard links")
+
         with os.fdopen(
             fd,
             "r",
@@ -108,10 +113,13 @@ def ensure_directory(path: Path, *, mode: int, uid: int, gid: int) -> None:
         info = os.fstat(fd)
         if info.st_uid not in (os.geteuid(), uid) and os.geteuid() != 0:
             raise Conflict(f"managed directory {path} has an unexpected owner")
+
         if (info.st_uid, info.st_gid) != (uid, gid):
             os.fchown(fd, uid, gid)
+
         if stat.S_IMODE(info.st_mode) != mode:
             os.fchmod(fd, mode)
+
         os.fsync(fd)
 
 
@@ -126,10 +134,13 @@ def remove_managed_file(
         with directory_fd(path.parent) as parent:
             with regular_file(parent, path.name):
                 pass
+
             if before_change is not None:
                 before_change()
+
             os.unlink(path.name, dir_fd=parent)
             os.fsync(parent)
+
             return True
     except FileNotFoundError:
         return False
@@ -166,6 +177,7 @@ def atomic_write(
             ):
                 if current.st_uid not in (os.geteuid(), uid) and os.geteuid() != 0:
                     raise Conflict(f"managed file {path} has an unexpected owner")
+
                 if (
                     stream.read() == content
                     and stat.S_IMODE(current.st_mode) == mode
@@ -175,8 +187,10 @@ def atomic_write(
                     return False
         except FileNotFoundError:
             pass
+
         if before_change is not None:
             before_change()
+
         temporary = f".nix-adapter-{secrets.token_hex(16)}"
         fd = os.open(
             temporary,
@@ -193,9 +207,11 @@ def atomic_write(
                 os.fchown(stream.fileno(), uid, gid)
                 os.fchmod(stream.fileno(), mode)
                 os.fsync(stream.fileno())
+
             os.replace(temporary, path.name, src_dir_fd=parent, dst_dir_fd=parent)
             os.fsync(parent)
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=parent)
+
     return True

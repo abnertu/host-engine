@@ -48,6 +48,7 @@ class Systemd:
         args = ["show", unit]
         if properties:
             args.append(f"--property={','.join(properties)}")
+
         return key_values(self._systemctl(*args).stdout)
 
     def ready_unit(self, unit: str) -> dict[str, str]:
@@ -55,6 +56,7 @@ class Systemd:
         state = self.show(unit, properties=UNIT_STATE)
         if state.get("LoadState") != "loaded" or state.get("UnitFileState") in MASKED:
             raise Conflict(f"required unit {unit} is missing or masked")
+
         return state
 
     def is_active(self, unit: str) -> bool:

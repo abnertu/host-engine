@@ -37,6 +37,7 @@ class FakeNative(Native):
         """Whether `command` is in `available_commands` (all are when it is empty)."""
         if not self.available_commands:
             return True
+
         return command in self.available_commands
 
     def run(self, *argv: str, check: bool = True) -> FakeProcess:
@@ -46,16 +47,19 @@ class FakeNative(Native):
         """
         if not argv:
             raise ValueError("native command is required")
+
         self.calls.append(argv)
         cmd = tuple(argv)
         res = self.responses.get(cmd, FakeProcess())
         if check and res.returncode != 0:
             if self.verbose:
                 self._emit(res.stdout, res.stderr)
+
             raise self._failure(
                 f"native command failed with exit {res.returncode}",
                 self._command_line([COMMAND_DIRECTORY + argv[0], *argv[1:]]),
                 res.stdout,
                 res.stderr,
             )
+
         return res

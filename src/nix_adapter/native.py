@@ -39,6 +39,7 @@ class Native:
     ):
         if any(not value for value in redact):
             raise ValueError("redacted values must be non-empty")
+
         self.verbose = verbose
         self.timeout = timeout
         self._secrets = _longest_first(redact)
@@ -51,12 +52,14 @@ class Native:
         """
         runner = copy.copy(self)
         runner._secrets = _longest_first([*self._secrets, *filter(None, values)])
+
         return runner
 
     def redact(self, text: str) -> str:
         """`text` with every configured secret replaced."""
         for secret in self._secrets:
             text = text.replace(secret, REDACTED)
+
         return text
 
     def available(self, command: str) -> bool:
@@ -71,10 +74,12 @@ class Native:
         """
         if not args:
             raise ValueError("native command is required")
+
         argv = [COMMAND_DIRECTORY + args[0], *args[1:]]
         command = self._command_line(argv)
         if self.verbose:
             self._print(sys.stderr, f"+ {command}")
+
         try:
             result = subprocess.run(
                 argv,
@@ -88,18 +93,23 @@ class Native:
             stdout, stderr = _text(error.stdout), _text(error.stderr)
             if self.verbose:
                 self._emit(stdout, stderr)
+
             summary = f"native command timed out after {self.timeout}s"
+
             raise self._failure(summary, command, stdout, stderr) from None
         except OSError as error:
             reason = f"{type(error).__name__}: {error}"
             message = f"native command could not start: {command}: {reason}"
+
             raise Conflict(self.redact(message)) from None
 
         if self.verbose:
             self._emit(result.stdout, result.stderr)
+
         if check and result.returncode:
             summary = f"native command failed with exit {result.returncode}"
             raise self._failure(summary, command, result.stdout, result.stderr)
+
         return result
 
     def _command_line(self, argv: Iterable[str]) -> str:
@@ -111,11 +121,13 @@ class Native:
         stream.write(text)
         if not text.endswith("\n"):
             stream.write("\n")
+
         stream.flush()
 
     def _emit(self, stdout: str, stderr: str) -> None:
         if stdout:
             self._print(sys.stdout, stdout)
+
         if stderr:
             self._print(sys.stderr, stderr)
 
@@ -126,6 +138,7 @@ class Native:
         # Verbose operation has already printed both streams.
         if not self.verbose:
             details += [_section("stdout", stdout), _section("stderr", stderr)]
+
         return Conflict(self.redact("\n".join(details)))
 
 
@@ -137,8 +150,10 @@ def _longest_first(values: Iterable[str]) -> tuple[str, ...]:
 def _text(value: str | bytes | None) -> str:
     if value is None:
         return ""
+
     if isinstance(value, bytes):
         return value.decode(errors="replace")
+
     return value
 
 

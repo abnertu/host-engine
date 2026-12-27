@@ -92,9 +92,12 @@ def parse_invocation(
     )
     if not valid:
         raise Conflict(f"{name} adapter usage: {USAGE}")
+
     if require_root and os.geteuid() != 0:
         raise Conflict(f"{name} adapter must run as root")
+
     context = AdapterContext(verbose="--verbose" in flags, color="--color" in flags)
+
     return Invocation(Path(args[0]), args[1], context)
 
 
@@ -107,6 +110,7 @@ def load_manifest(path: Path, name: str) -> Mapping[str, object]:
     manifest: object = json.loads(path.read_text())
     if not isinstance(manifest, dict):
         raise Conflict(f"{name} manifest {path} is not a JSON object")
+
     return cast("dict[str, object]", manifest)
 
 
@@ -146,6 +150,7 @@ def exit_zero_after(action: Callable[[], None]) -> Callable[[], int]:
 def print_plan(changes: list[Change], name: str, *, color: bool) -> int:
     """Print the plan; fail when it holds a conflict."""
     print(render(changes, name, color=color))
+
     return 1 if any(change.kind == "!" for change in changes) else 0
 
 
@@ -185,6 +190,7 @@ def run_adapter_cli(
         print(f"{name} failed: {type(error).__name__}: {error}", file=sys.stderr)
         if invocation.context.verbose:
             traceback.print_exc()
+
         return 1
 
 

@@ -29,6 +29,7 @@ def get_timezone(native: Native, root: Path | str = "/") -> str | None:
     localtime_path = root_path / "etc/localtime"
     if localtime_path.exists() and not localtime_path.is_symlink():
         raise Conflict(f"{localtime_path} is not a zoneinfo symlink")
+
     if localtime_path.is_symlink():
         target = os.readlink(localtime_path)
         if not (
@@ -51,6 +52,7 @@ def get_timezone(native: Native, root: Path | str = "/") -> str | None:
         raise Conflict(
             "timedatectl reports LocalRTC; a local RTC needs an operator decision"
         )
+
     return state.get("Timezone")
 
 
@@ -74,6 +76,7 @@ def is_ntp_synchronized(native: Native) -> bool:
     output = native.run(
         "timedatectl", "show", "--property=NTPSynchronized", "--value"
     ).stdout.strip()
+
     return output == "yes"
 
 
@@ -102,13 +105,16 @@ def check_discard_support(native: Native) -> bool:
                 raise Conflict(
                     f"encrypted mounted device {device.get('name')} needs a separate discard policy"
                 )
+
             suitable |= mounted and int(device.get("disc-max") or 0) > 0
             suitable |= walk(device.get("children", []), crypt)
+
         return suitable
 
     devices = data.get("blockdevices", [])
     if not walk(devices):
         raise Conflict("lsblk found no mounted discard-capable device")
+
     return True
 
 
@@ -116,6 +122,7 @@ def ranges_overlap(left: dict[str, int], right: dict[str, int]) -> bool:
     """Return whether two [start, start + count) ranges overlap."""
     left_end = left["start"] + left["count"] - 1
     right_end = right["start"] + right["count"] - 1
+
     return left["start"] <= right_end and right["start"] <= left_end
 
 
@@ -154,6 +161,7 @@ def _validate_subordinate_value(file: Path, value: dict[str, int]) -> None:
 def _parse_allocation(file: Path, line: str, index: int) -> _Allocation | None:
     if not line or line.startswith("#"):
         return None
+
     fields = line.split(":")
     if (
         len(line.encode("utf-8")) >= 1024
@@ -165,11 +173,14 @@ def _parse_allocation(file: Path, line: str, index: int) -> _Allocation | None:
         )
     ):
         raise Conflict(f"invalid subordinate ID allocation in {file}")
+
     try:
         value = {"start": int(fields[1]), "count": int(fields[2])}
     except ValueError:
         raise Conflict(f"invalid subordinate ID allocation in {file}") from None
+
     _validate_subordinate_value(file, value)
+
     return _Allocation(fields[0], value, index)
 
 
@@ -190,11 +201,14 @@ def _subordinate_file(file: Path) -> tuple[list[str], list[_Allocation]]:
         pass
     except (OSError, UnicodeError):
         raise Conflict(f"cannot read subordinate ID allocations in {file}") from None
+
     if "\x00" in content:
         raise Conflict(f"NUL byte in subordinate ID allocations in {file}")
+
     lines = content.split("\n")
     if lines[-1] == "":
         lines.pop()
+
     allocations = [
         allocation
         for index, line in enumerate(lines)
@@ -204,23 +218,28 @@ def _subordinate_file(file: Path) -> tuple[list[str], list[_Allocation]]:
     for left, right in pairwise(ordered):
         if ranges_overlap(left.value, right.value):
             raise Conflict(f"overlapping subordinate ID allocations in {file}")
+
     return lines, allocations
 
 
 def _owner_aliases(file: Path, value: object) -> set[str]:
     if not isinstance(value, tuple):
         raise Conflict(f"invalid subordinate ID owner aliases for {file}")
+
     aliases: set[str] = set()
     for alias in cast("tuple[object, ...]", value):
         if not isinstance(alias, str) or not _valid_allocation_owner(alias):
             raise Conflict(f"invalid subordinate ID owner aliases for {file}")
+
         aliases.add(alias)
+
     return aliases
 
 
 def _owners(file: Path, user: str, aliases: object) -> set[str]:
     if not _valid_allocation_owner(user):
         raise Conflict(f"invalid subordinate ID account for {file}")
+
     return {user, *_owner_aliases(file, aliases)}
 
 
@@ -233,6 +252,7 @@ def _select_allocation(
         raise Conflict(
             f"multiple subordinate ID allocations exist for {user} in {file}"
         )
+
     return lines, allocations, selected[0] if selected else None
 
 
@@ -248,11 +268,13 @@ def _subordinate_state(
         raise Conflict(
             f"subordinate ID allocation exceeds the native record limit in {file}"
         )
+
     for other in allocations:
         if other.owner not in owners and ranges_overlap(desired, other.value):
             raise Conflict(
                 f"desired subordinate ID range for {user} overlaps {other.owner} in {file}"
             )
+
     return lines, allocation
 
 
@@ -268,6 +290,7 @@ def subordinate_allocation(
     file = Path(path)
     owners = _owners(file, user, aliases)
     _, _, allocation = _select_allocation(file, user, owners)
+
     return dict(allocation.value) if allocation is not None else None
 
 
@@ -286,6 +309,7 @@ def inspect_subordinate_range(
     """
     _, allocation = _subordinate_state(Path(path), user, desired, aliases)
     value = {"start": desired["start"], "count": desired["count"]}
+
     return allocation is not None and allocation.value == value
 
 
@@ -312,6 +336,7 @@ def ensure_subordinate_range(
         lines.append(desired_line)
     else:
         lines[allocation.index] = desired_line
+
     target_uid = os.geteuid() if uid is None else uid
     target_gid = os.getegid() if gid is None else gid
     atomic_write(
@@ -347,8 +372,10 @@ def remove_subordinate_range(
     lines, _, allocation = _select_allocation(file, user, owners)
     if allocation is None:
         return False
+
     if allocation.value != {"start": desired["start"], "count": desired["count"]}:
         raise Conflict(f"drifted subordinate ID allocation for {user} in {file}")
+
     del lines[allocation.index]
     atomic_write(
         file,
@@ -359,4 +386,5 @@ def remove_subordinate_range(
         encoding="utf-8",
         preserve_newlines=True,
     )
+
     return True

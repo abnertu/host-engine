@@ -45,8 +45,10 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
         template = self.pending_template
         if files is None:
             return Files(self.root, pending_template=template)
+
         if files.pending_template is None and template is not None:
             return files.with_pending_template(template)
+
         return files
 
     @property
@@ -94,16 +96,21 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
         if state.get("UnitFileState") != "enabled":
             if before_change is not None:
                 before_change()
+
             self.systemd.enable(name)
             self.actions += 1
+
         if state.get("ActiveState") != "active" or restart:
             if before_change is not None:
                 before_change()
+
             if restart:
                 self.systemd.restart(name)
             else:
                 self.systemd.start(name)
+
             self.actions += 1
+
         state = self.ready_unit(name)
         if (
             state.get("ActiveState") != "active"
@@ -122,10 +129,13 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
         """
         if not self.files.path(name).exists():
             return Change("+", name)
+
         if self.files.read(name) != text:
             return Change("~", f"{name} (content differs)")
+
         if not self.files.matches(name, text):
             return Change("~", f"{name} (mode or owner differs)")
+
         return Change("=", name)
 
     def plan_unit(self, name: str) -> list[Change]:
@@ -139,8 +149,10 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
         changes: list[Change] = []
         if not enabled:
             changes.append(Change("~", f"enable {name}"))
+
         if not active:
             changes.append(Change("~", f"start {name}"))
+
         return changes or [Change("=", name)]
 
     def path_str(self, key: str, default: str | None = None) -> str:
@@ -155,19 +167,23 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
             value = cast("dict[str, object]", paths).get(key)
         else:
             value = self.desired.get(key)
+
         if value is None and default is not None:
             value = default
+
         if (
             not isinstance(value, str)
             or not value.startswith("/")
             or ".." in Path(value).parts
         ):
             raise Conflict(f"invalid manifest path for {key}")
+
         return value
 
     def path(self, key: str, default: str | None = None) -> Path:
         """`path_str(key, default)` as a path under `root`; raise as `path_str` does."""
         raw = self.path_str(key, default)
+
         return self.root / raw.lstrip("/")
 
     def write(
@@ -183,7 +199,9 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
             self.files.mark(action)
             changed = self.files.write(p_str, text, mode=mode)
             self.updates += int(changed)
+
             return changed
+
         return False
 
     def preflight(self) -> bool | None:

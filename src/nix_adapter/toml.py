@@ -10,7 +10,9 @@ from typing import Any, cast
 def _format_key(key: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9_-]+", key):
         return key
+
     escaped = key.replace("\\", "\\\\").replace('"', '\\"')
+
     return f'"{escaped}"'
 
 
@@ -36,6 +38,7 @@ def _dump_value(val: Any) -> str:
             items = [
                 f"{_format_key(key)} = {_dump_value(value)}" for key, value in pairs
             ]
+
             return f"{{{', '.join(items)}}}"
         case _:
             raise TypeError(f"Unsupported TOML value type: {type(val)}")
@@ -54,6 +57,7 @@ def _header(path: list[str], *, array: bool) -> str:
 def _open_section(lines: list[str], header: str) -> None:
     if lines and lines[-1] != "":
         lines.append("")
+
     lines.append(header)
 
 
@@ -68,11 +72,13 @@ def _dump_table(data: dict[str, Any], path: list[str]) -> list[str]:
         if isinstance(value, dict):
             _open_section(lines, _header([*path, key], array=False))
             lines += _dump_table(cast("dict[str, Any]", value), [*path, key])
+
     for key, value in data.items():
         if _is_table_array(value):
             for item in cast("list[dict[str, Any]]", value):
                 _open_section(lines, _header([*path, key], array=True))
                 lines += _dump_table(item, [*path, key])
+
     return lines
 
 
@@ -80,6 +86,7 @@ def dump_toml(data: dict[str, Any]) -> str:
     """Serialize a dictionary to a TOML formatted string."""
     lines = _dump_table(data, [])
     res = "\n".join(lines)
+
     return res + "\n" if res and not res.endswith("\n") else res
 
 
@@ -87,4 +94,5 @@ def parse_toml(content: str | bytes) -> dict[str, Any]:
     """Parse TOML content from a string or bytes."""
     if isinstance(content, bytes):
         content = content.decode("utf-8")
+
     return tomllib.loads(content)
