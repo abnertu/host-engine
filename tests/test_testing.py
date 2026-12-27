@@ -61,6 +61,7 @@ class TestingTests(unittest.TestCase):
                     self.assertRaises(Conflict) as raised,
                 ):
                     fake.run("probe", "fixture-secret")
+
                 message = str(raised.exception)
                 self.assertIn("exit 7", message)
                 self.assertIn("/usr/bin/probe", message)
@@ -78,8 +79,10 @@ class TestingTests(unittest.TestCase):
         for keyword in ("env", "timeout", "allow_failure", "unknown"):
             with self.subTest(keyword=keyword), self.assertRaises(TypeError):
                 cast("Any", fake).run("probe", **{keyword: None})
+
         with self.assertRaises(ValueError):
             fake.run()
+
         self.assertEqual(fake.calls, [])
 
 

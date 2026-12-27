@@ -22,6 +22,7 @@ from nix_adapter import (
 def _allocation(path, user, desired=None, *, aliases=()):
     """Call the lookup through the shared operation signature; it takes no range."""
     del desired
+
     return subordinate_allocation(path, user, aliases=aliases)
 
 
@@ -104,6 +105,7 @@ class SubordinateRangeTests(_SubordinateFixture):
                     before = self.snapshot()
                     with self.assertRaises(Conflict):
                         operation(self.path, "alice", self.desired)
+
                     self.assertEqual(self.snapshot(), before)
 
     def test_disjoint_allocations_for_unmanaged_accounts_remain_valid(self):
@@ -141,6 +143,7 @@ class SubordinateRangeTests(_SubordinateFixture):
                     self.assertRaises(Conflict),
                 ):
                     operation(self.path, user, desired)
+
                 self.assertFalse(self.path.exists())
 
     def test_named_and_numeric_aliases_cannot_allocate_twice(self):
@@ -150,6 +153,7 @@ class SubordinateRangeTests(_SubordinateFixture):
             ensure_subordinate_range(
                 self.path, "alice", self.desired, aliases=("1001",)
             )
+
         self.assertEqual(self.snapshot(), before)
 
     def test_alias_update_preserves_the_owner_without_adding_another_allocation(self):
@@ -165,6 +169,7 @@ class SubordinateRangeTests(_SubordinateFixture):
             ensure_subordinate_range(
                 self.path, "alice", {"start": 100000, "count": 100000}, aliases=(alias,)
             )
+
         self.assertEqual(self.snapshot(), before)
 
     def test_invalid_owner_aliases_never_create_files(self):
@@ -180,6 +185,7 @@ class SubordinateRangeTests(_SubordinateFixture):
                         self.desired,
                         aliases=cast("tuple[str, ...]", aliases),
                     )
+
                 self.assertFalse(self.path.exists())
 
     def test_native_record_boundary_is_counted_in_bytes_before_lf(self):
@@ -218,13 +224,16 @@ class SubordinateRangeTests(_SubordinateFixture):
                     self.path.mkdir()
                 else:
                     os.mkfifo(self.path)
+
                 for operation in ALL_OPERATIONS:
                     with (
                         self.subTest(operation=operation.__name__),
                         self.assertRaises(Conflict),
                     ):
                         operation(self.path, "alice", self.desired)
+
                     self.assertEqual(target.read_text(), "alice:100000:65536\n")
+
                 if kind == "directory":
                     self.path.rmdir()
                 else:
@@ -236,6 +245,7 @@ class SubordinateRangeTests(_SubordinateFixture):
         (self.root / "alias").symlink_to(actual, target_is_directory=True)
         with self.assertRaises(Conflict):
             ensure_subordinate_range(self.root / "alias/subuid", "alice", self.desired)
+
         self.assertEqual(list(actual.iterdir()), [])
 
 
@@ -283,6 +293,7 @@ class SubordinateInspectionTests(_SubordinateFixture):
             inspect_subordinate_range(
                 self.path, "alice", self.desired, aliases=("1001",)
             )
+
         self.assertEqual(self.snapshot(), before)
 
     def test_utf8_inspection_is_read_only_under_an_ascii_locale(self):
@@ -308,9 +319,11 @@ class SubordinateInspectionTests(_SubordinateFixture):
             with self.subTest(operation=operation.__name__):
                 with self.assertRaises(Conflict):
                     operation(self.root / "alias/subuid", "alice", self.desired)
+
                 self.assertEqual(list(actual.iterdir()), [])
                 with self.assertRaises(Conflict):
                     operation(self.path, "alice", self.desired)
+
                 self.assertEqual(target.read_bytes(), before)
 
 
@@ -339,6 +352,7 @@ class SubordinateAllocationTests(_SubordinateFixture):
                 self.assertRaises(Conflict),
             ):
                 operation(self.path, "alice", self.desired, aliases=("1001",))
+
             self.assertEqual(self.snapshot(), before)
 
 
@@ -389,6 +403,7 @@ class SubordinateRemovalTests(_SubordinateFixture):
                 before = self.snapshot()
                 with self.assertRaises(Conflict) as raised:
                     remove_subordinate_range(self.path, "alice", self.desired)
+
                 self.assertIn(str(self.path), str(raised.exception))
                 self.assertEqual(self.snapshot(), before)
 

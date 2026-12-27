@@ -43,6 +43,7 @@ def record(value: object) -> dict[str, object]:
     """Require a JSON object without exposing malformed response contents."""
     if not isinstance(value, dict):
         raise GateError("validation metadata is not an object")
+
     return cast("dict[str, object]", value)
 
 
@@ -50,6 +51,7 @@ def number(value: object) -> int:
     """Require a positive metadata identifier or counter."""
     if type(value) is not int or value < 1:
         raise GateError("validation metadata has an invalid identifier or counter")
+
     return value
 
 
@@ -57,6 +59,7 @@ def text(value: object) -> str:
     """Require a nonempty metadata string."""
     if not isinstance(value, str) or not value:
         raise GateError("validation metadata has an invalid string")
+
     return value
 
 
@@ -71,6 +74,7 @@ class Deadline:
         remaining = self.end - time.monotonic()
         if remaining <= 0:
             raise GateError("timed out waiting for tag validation")
+
         return remaining
 
     def command(self, *argv: str) -> str:
@@ -87,8 +91,10 @@ class Deadline:
             raise GateError(
                 f"{argv[0]} could not complete within its deadline"
             ) from error
+
         if result.returncode:
             raise GateError(f"{argv[0]} failed while checking tag validation")
+
         return result.stdout
 
 
@@ -97,12 +103,14 @@ def tag_commit(tag: str, deadline: Deadline) -> str:
     component = r"(?:0|[1-9][0-9]*)"
     if not re.fullmatch(rf"v{component}\.{component}\.{component}", tag):
         raise GateError("--tag must have the form vX.Y.Z")
+
     sha = deadline.command(
         "git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"
     )
     sha = sha.strip()
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise GateError(f"refs/tags/{tag} did not resolve to a commit SHA")
+
     return sha
 
 
@@ -115,8 +123,10 @@ def tag_contract(sha: str, deadline: Deadline) -> Contract:
     )
     if CURRENT.path in paths:
         return CURRENT
+
     if LEGACY.path in paths:
         return LEGACY
+
     raise GateError(f"{sha}: no supported validation workflow in the tagged tree")
 
 
@@ -139,6 +149,7 @@ class Run:
     def parse(cls, value: object) -> Run:
         """Reject missing identity fields rather than accepting partial coverage."""
         item = record(value)
+
         return cls(
             number(item.get("id")),
             number(item.get("run_number")),
@@ -176,6 +187,7 @@ class GitHub:
             value: object = json.loads(response)
         except ValueError as error:
             raise GateError(f"{path}: GitHub returned invalid JSON metadata") from error
+
         return record(value)
 
     def pages(self, path: str, key: str) -> list[object]:
@@ -194,12 +206,15 @@ class GitHub:
                 raise GateError(
                     f"{path}: GitHub returned incomplete validation coverage"
                 )
+
             entries = cast("list[object]", batch)
             items.extend(entries)
             if len(items) == total:
                 return items
+
             if not entries or len(items) > total:
                 raise GateError(f"{path}: GitHub returned inconsistent pagination")
+
         raise GateError(f"{path}: metadata exceeds the supported search limit")
 
     def latest(self, sha: str, contract: Contract) -> Run | None:
@@ -215,6 +230,7 @@ class GitHub:
             raise GateError(
                 f"{contract.path}: validation workflow identity is ambiguous"
             )
+
         if identities:
             identity = identities.pop()
             workflow = self.api(f"actions/workflows/{identity}")
@@ -225,6 +241,7 @@ class GitHub:
                 raise GateError(
                     f"{contract.path}: validation workflow identity changed"
                 )
+
         return max(matching, key=lambda run: run.number, default=None)
 
     def current(self, selected: Run) -> Run:
@@ -236,6 +253,7 @@ class GitHub:
             or not run.matches(selected.sha, selected.path)
         ):
             raise GateError(f"validation run {selected.id} identity changed")
+
         return run
 
     def checked_job(self, run: Run, contract: Contract) -> None:
@@ -246,12 +264,15 @@ class GitHub:
         ]
         if len(required) != 1:
             raise GateError(f"required job {contract.job} is missing or ambiguous")
+
         job = required[0]
         if job.get("status") != "completed" or job.get("conclusion") != "success":
             raise GateError(f"required job {contract.job} did not succeed")
+
         steps = job.get("steps")
         if not isinstance(steps, list):
             raise GateError(f"required job {contract.job} has no steps")
+
         required_steps = [
             record(step)
             for step in cast("list[object]", steps)
@@ -259,6 +280,7 @@ class GitHub:
         ]
         if len(required_steps) != 1:
             raise GateError(f"required step {contract.step} is missing or ambiguous")
+
         step = required_steps[0]
         if step.get("status") != "completed" or step.get("conclusion") != "success":
             raise GateError(f"required step {contract.step} did not succeed")
@@ -273,6 +295,7 @@ def wait(github: GitHub, sha: str, contract: Contract, interval: float) -> None:
             if run.status == "completed":
                 if run.conclusion != "success":
                     raise GateError(f"validation run {run.id} did not succeed")
+
                 github.checked_job(run, contract)
                 if github.current(run) == run and github.latest(sha, contract) == run:
                     return
@@ -284,6 +307,7 @@ def wait(github: GitHub, sha: str, contract: Contract, interval: float) -> None:
                 "requested",
             }:
                 raise GateError(f"validation run {run.id} has an unsupported state")
+
         time.sleep(min(interval, github.deadline.remaining()))
 
 
@@ -292,6 +316,7 @@ def positive(value: str) -> float:
     result = float(value)
     if not math.isfinite(result) or result <= 0:
         raise argparse.ArgumentTypeError("duration must be finite and positive")
+
     return result
 
 
@@ -306,6 +331,7 @@ def main() -> int:
     try:
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
             raise GateError("--repository is not a repository name")
+
         deadline = Deadline(time.monotonic() + args.timeout)
         sha = tag_commit(args.tag, deadline)
         wait(
@@ -316,10 +342,12 @@ def main() -> int:
         )
         if tag_commit(args.tag, deadline) != sha:
             raise GateError(f"refs/tags/{args.tag} changed during validation")
+
         print(sha)
     except GateError as error:
         print(f"release validation: {error}", file=sys.stderr)
         return 1
+
     return 0
 
 

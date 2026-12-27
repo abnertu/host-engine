@@ -21,6 +21,7 @@ class ServiceAdapterTests(unittest.TestCase):
         self.assertEqual(adapter.path("valid"), Path("/etc/foo"))
         with self.assertRaises(Conflict):
             adapter.path("traversal")
+
         with self.assertRaises(Conflict):
             adapter.path("relative")
 

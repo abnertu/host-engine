@@ -36,12 +36,14 @@ class SystemUtilTests(unittest.TestCase):
             ensure_subordinate_range(path, "alice", {"start": 100000, "count": 65536})
             with open(path) as f:
                 content = f.read()
+
             self.assertEqual(content, "alice:100000:65536\n")
 
             # Add non-overlapping user
             ensure_subordinate_range(path, "bob", {"start": 200000, "count": 65536})
             with open(path) as f:
                 lines = f.read().splitlines()
+
             self.assertEqual(len(lines), 2)
             self.assertEqual(lines[0], "alice:100000:65536")
             self.assertEqual(lines[1], "bob:200000:65536")
@@ -56,6 +58,7 @@ class SystemUtilTests(unittest.TestCase):
             ensure_subordinate_range(path, "alice", {"start": 100000, "count": 32768})
             with open(path) as f:
                 lines = f.read().splitlines()
+
             self.assertEqual(lines[0], "alice:100000:32768")
 
     def test_get_and_set_timezone(self):

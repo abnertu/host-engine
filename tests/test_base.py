@@ -22,10 +22,12 @@ class FakeSystemd(FakeNative):
         verb = argv[1]
         if verb == "show":
             return FakeProcess("\n".join(f"{k}={v}" for k, v in self.state.items()))
+
         if verb == "enable":
             self.state["UnitFileState"] = "enabled"
         elif verb in ("start", "restart") and not self.stays_inactive:
             self.state["ActiveState"] = "active"
+
         return FakeProcess()
 
 
@@ -64,6 +66,7 @@ class ConvergeUnitTests(unittest.TestCase):
         self.native.state["LoadState"] = "not-found"
         with self.assertRaises(Conflict):
             self.converge()
+
         self.assertEqual(self.marks, [])
 
 

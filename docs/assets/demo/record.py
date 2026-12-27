@@ -65,6 +65,7 @@ def story() -> tuple[Beat, ...]:
     sources = "".join((MEDIA / name).read_text() for name in SOURCES)
     text = str(json.loads((MEDIA / "manifest.json").read_text())["text"])
     plan = "python motd.py manifest.json plan --color"
+
     return (
         Beat(
             "cat motd.py manifest.json",
@@ -117,11 +118,13 @@ def typed_commands(tape: str) -> list[str]:
             if not entered:
                 if line != ENTER or not hidden:
                     raise Rejected("The tape must enter the container first, hidden")
+
                 entered = True
             elif match is None or hidden != (match[1] == "clear"):
                 raise Rejected(f"Unsupported typed text in the tape: {line}")
             elif not hidden:
                 commands.append(match[1])
+
     return commands
 
 
@@ -130,6 +133,7 @@ def check_sources(beats: tuple[Beat, ...]) -> None:
     tape = (MEDIA / "demo.tape").read_text()
     if typed_commands(tape) != [beat.command for beat in beats]:
         raise Rejected("demo.tape differs from its story")
+
     example = EXAMPLE.search((REPO / "README.md").read_text())
     if example is None or example[1] != (MEDIA / "motd.py").read_text():
         raise Rejected("The README example differs from motd.py")
@@ -139,10 +143,12 @@ def source_commit(rehearse: bool) -> str:
     """The commit to record: a clean tree whose HEAD is on origin/main."""
     if git("status", "--porcelain").strip():
         raise Rejected("The worktree is dirty; commit first")
+
     ancestor = ("merge-base", "--is-ancestor", "HEAD", "origin/main")
     pushed = run("git", "-C", str(REPO), *ancestor, capture=True, check=False)
     if pushed.returncode != 0 and not rehearse:
         raise Rejected("HEAD is not on origin/main; push the recorder first")
+
     return git("rev-parse", "HEAD").strip()
 
 
@@ -152,6 +158,7 @@ def build_python(sha: str) -> tuple[str, list[str]]:
     build = ("nix", "build", "--no-link", "--print-out-paths", flake)
     python = run(*build, capture=True).stdout.strip()
     closure = run("nix", "path-info", "--recursive", python, capture=True).stdout
+
     return python, closure.split()
 
 
@@ -202,6 +209,7 @@ def render(work: Path) -> Path:
     run("vhs", "--quiet", str(tape), env=environment)
     reduce = ("-filter_complex", GIF_FILTER, str(gif))
     run("ffmpeg", "-v", "error", "-y", "-i", str(frames), *reduce)
+
     return gif
 
 
@@ -214,6 +222,7 @@ def clean(raw: str) -> str:
     for line in raw.replace("\r\n", "\n").split("\n"):
         parts = [part for part in line.split("\r") if part.strip()]
         lines.append(parts[-1].rstrip() if parts else "")
+
     return "\n".join(lines)
 
 
@@ -230,6 +239,7 @@ def identifiers(text: str, account: str, hostname: str) -> list[str]:
     found = list[str]()
     for pattern in patterns:
         found += [match[0] for match in re.finditer(pattern, text, re.IGNORECASE)]
+
     return found
 
 
@@ -242,6 +252,7 @@ def check_statuses(status: str, beats: tuple[Beat, ...]) -> None:
     ]
     if [command for command, _ in ran] != [beat.command for beat in beats]:
         raise Rejected("The recorded commands differ from the tape")
+
     for command, code in ran:
         if code != "0":
             raise Rejected(f"`{command}` ended with status {code}")
@@ -255,12 +266,15 @@ def check_story(text: str, beats: tuple[Beat, ...]) -> None:
             outputs.append((line[2:], []))
         elif outputs:
             outputs[-1][1].append(line.strip())
+
     if [command for command, _ in outputs] != [beat.command for beat in beats]:
         raise Rejected("The transcript commands differ from the tape")
+
     for (command, lines), beat in zip(outputs, beats, strict=True):
         rest = iter(lines)
         if not all(shown in rest for shown in beat.shows):
             raise Rejected(f"`{command}` did not show its expected output")
+
         changes = tuple(line for line in lines if re.match(r"[+~] ", line))
         if beat.changes is not None and changes != beat.changes:
             raise Rejected(f"`{command}` listed other changes: {changes}")
@@ -276,8 +290,10 @@ def check_budget(gif: Path) -> str:
     summary = f"demo.gif: {width}x{height}, {seconds:.1f} s, {size} bytes"
     if (width, height) != (WIDTH, HEIGHT):
         raise Rejected(f"{summary}; expected {WIDTH}x{HEIGHT}")
+
     if seconds > SECONDS or size > SIZE:
         raise Rejected(f"{summary}; the budget is {SECONDS} s and {SIZE} bytes")
+
     return summary
 
 
@@ -300,6 +316,7 @@ def check_recording(work: Path, gif: Path, beats: tuple[Beat, ...]) -> None:
     account = pwd.getpwuid(os.getuid()).pw_name
     if identifiers(text, account, socket.gethostname()):
         raise Rejected("A maintainer identifier reached the transcript")
+
     print(check_budget(gif))
 
 
@@ -327,9 +344,11 @@ def parse_args() -> tuple[Path | None, bool]:
     rehearse: bool = args.rehearse
     if rehearse and out is None:
         parser.error("--rehearse needs --out")
+
     for tool in ("git", "nix", "podman", "script", "vhs", "ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             parser.error(f"{tool} is not on PATH")
+
     return out, rehearse
 
 
@@ -347,8 +366,10 @@ def main() -> None:
         finally:
             if out is not None:
                 keep(work, out)
+
         if not rehearse:
             shutil.copyfile(gif, ASSETS / "demo.gif")
+
     if rehearse:
         print(f"Rehearsed commit {sha}; nothing published")
     else:

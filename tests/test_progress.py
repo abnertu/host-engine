@@ -18,6 +18,7 @@ PTY_DEADLINE = 30
 def _pipes(process):
     stdin, stdout = process.stdin, process.stdout
     assert stdin is not None and stdout is not None
+
     return stdin, stdout
 
 
@@ -40,6 +41,7 @@ class ProgressTests(unittest.TestCase):
         child_env.pop("CI", None)
         if env:
             child_env.update(env)
+
         process = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -48,6 +50,7 @@ class ProgressTests(unittest.TestCase):
             env=child_env,
         )
         os.close(slave)
+
         return master, process
 
     def _wait_pty(self, master, process):
@@ -60,22 +63,28 @@ class ProgressTests(unittest.TestCase):
             if remaining <= 0:
                 process.kill()
                 self.fail(f"the child did not finish within {PTY_DEADLINE} s")
+
             ready, _, _ = select.select([master], [], [], remaining)
             if not ready:
                 continue
+
             try:
                 chunk = os.read(master, 65536)
             except OSError:  # EIO: the child closed the terminal.
                 break
+
             if not chunk:
                 break
+
             chunks.append(chunk)
+
         code = process.wait(timeout=max(deadline - time.monotonic(), 1))
         output = b"".join(chunks)
         os.close(master)
         stdin, stdout = _pipes(process)
         stdin.close()
         stdout.close()
+
         return code, output
 
     def test_plain_log_keeps_final_rows_and_unknown_totals(self):

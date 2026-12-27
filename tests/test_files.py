@@ -30,6 +30,7 @@ class FilesParsingTests(unittest.TestCase):
         text = "TOKEN=first\nTOKEN=glrt-secret-value\n"
         with self.assertRaises(Conflict) as raised:
             assignments(text, source="/etc/default/runner")
+
         message = str(raised.exception)
         self.assertIn("TOKEN", message)
         self.assertIn("/etc/default/runner:2", message)
@@ -131,6 +132,7 @@ class FilesBytesAndLinksTests(unittest.TestCase):
                 self.assertTrue(self.files.write_link("/etc/link", target))
                 self.assertEqual(self.files.read_link("/etc/link"), target)
                 self.assertFalse(self.files.write_link("/etc/link", target))
+
         (self.root / "etc/file").write_text("x")
         self.assertTrue(self.files.write_link("/etc/file", "/missing"))
         self.assertEqual(os.readlink(self.root / "etc/file"), "/missing")
@@ -175,12 +177,14 @@ class FilesDiagnosticsTests(unittest.TestCase):
                 Conflict, r"system path: /etc \(owner \d+, mode 0777\)"
             ):
                 files.path("/etc/demo.conf")
+
             (root / "etc").chmod(0o755)
             (root / "etc/link").symlink_to(root)
             with self.assertRaisesRegex(
                 Conflict, "symlink in managed system path: /etc/link"
             ):
                 files.path("/etc/link/demo.conf")
+
             with self.assertRaisesRegex(
                 Conflict, "invalid private system path: relative"
             ):
@@ -202,6 +206,7 @@ class DropinTests(unittest.TestCase):
         path = self.root / name.lstrip("/")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+
         return path
 
     def test_sources_follow_systemd_precedence(self):
@@ -228,6 +233,7 @@ class DropinTests(unittest.TestCase):
             self.files.dropin(
                 "journald", "[Journal]\nStorage=volatile\n", file_name="60-x.conf"
             )
+
         message = str(raised.exception)
         self.assertIn("/etc/systemd/journald.conf.d/10-admin.conf", message)
         self.assertIn("Storage=persistent (expected: volatile)", message)

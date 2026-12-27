@@ -20,6 +20,7 @@ class NativeTests(unittest.TestCase):
         run.return_value = self.result(7, "stdout line\n", "stderr line\n")
         with self.assertRaises(Conflict) as raised:
             Native().run("false")
+
         message = str(raised.exception)
         self.assertIn("exit 7", message)
         self.assertIn("/usr/bin/false", message)
@@ -40,6 +41,7 @@ class NativeTests(unittest.TestCase):
         stdout, stderr = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             Native(verbose=True).run("probe", "argument")
+
         self.assertEqual(stdout.getvalue(), "out\n")
         self.assertIn("+ /usr/bin/probe argument", stderr.getvalue())
         self.assertIn("err\n", stderr.getvalue())
@@ -51,6 +53,7 @@ class NativeTests(unittest.TestCase):
         )
         with self.assertRaises(Conflict) as raised:
             Native(timeout=3).run("probe")
+
         message = str(raised.exception)
         self.assertIn("timed out after 3s", message)
         self.assertIn("partial out", message)
@@ -71,11 +74,13 @@ class RedactionTests(unittest.TestCase):
                 native.run(*args)
             except Conflict as error:
                 message = str(error)
+
         return message, stdout.getvalue(), stderr.getvalue()
 
     def assert_redacted(self, *texts: str) -> None:
         for text in texts:
             self.assertNotIn(SECRET, text)
+
         self.assertIn("<redacted>", "".join(texts))
 
     @mock.patch("subprocess.run")
@@ -126,6 +131,7 @@ class RedactionTests(unittest.TestCase):
         for text in (message, stderr):
             self.assertNotIn("ab'", text)
             self.assertNotIn("cd", text)
+
         run.side_effect = FileNotFoundError("missing")
         message, _, _ = self.capture(Native(redact=[quoted]), "missing", quoted)
         self.assertNotIn("cd", message)

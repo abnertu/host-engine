@@ -21,8 +21,10 @@ class DummyAdapter:
     def preflight(self):
         if self.desired.get("not_ready"):
             raise NotReady("prerequisites missing")
+
         if self.desired.get("conflict"):
             raise Conflict("conflict occurred")
+
         return self.desired.get("ready", True)
 
     def converge(self):
@@ -78,6 +80,7 @@ class CliTests(unittest.TestCase):
             output = io.StringIO()
             with contextlib.redirect_stdout(output):
                 code = run_adapter_cli(Planning, "Fixture", require_root=False)
+
             return code, output.getvalue()
 
     def test_plan_prints_changes_and_fails_on_conflicts(self):
@@ -116,6 +119,7 @@ class CliTests(unittest.TestCase):
             sys.argv = ["adapter.py", str(manifest), "finish"]
             with self.assertRaisesRegex(Conflict, "does not support finish"):
                 run_adapter_cli(Undeclared, require_root=False)
+
             code = run_adapter_cli(Finishing, require_root=False)
             self.assertEqual(code, 0)
             self.assertTrue(Finishing.finished)
@@ -158,6 +162,7 @@ class CliTests(unittest.TestCase):
         def factory(manifest, context):
             adapter = BaseAdapter(manifest, context=context)
             built.append(adapter)
+
             return adapter
 
         with tempfile.TemporaryDirectory() as d:

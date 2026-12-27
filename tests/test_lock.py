@@ -24,6 +24,7 @@ class LockTests(unittest.TestCase):
             lock_path = Path(temp_dir) / "test.lock"
             with operation_lock(lock_path):
                 pass
+
             with operation_lock(lock_path):
                 pass
 

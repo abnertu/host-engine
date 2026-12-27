@@ -260,6 +260,7 @@ class ReleaseGateTests(unittest.TestCase):
         for tag in ("v0.9.0", "main", "--help", "v01.2.3"):
             with self.subTest(tag=tag):
                 self.assert_blocked(self.invoke(tag=tag))
+
         self.assertFalse((self.root / "calls.json").exists())
 
     def test_waits_for_missing_and_pending_validation(self):
