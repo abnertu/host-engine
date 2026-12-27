@@ -78,8 +78,7 @@
               ''
                 cd ${./.}
                 ruff format --no-cache --check .
-                # A new layout of src/ changes shipped code, so it waits for a release.
-                python scripts/blank-lines.py docs scripts tests
+                python scripts/blank-lines.py docs scripts src tests
                 nixfmt --check flake.nix
                 rumdl fmt --no-cache --check .
                 yamlfmt -lint .github .yamlfmt .yamllint.yml

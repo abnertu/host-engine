@@ -13,9 +13,9 @@ check:
 
 # Format each file and apply the safe lint fixes. Run it in `nix develop`.
 fmt:
-    python3 scripts/blank-lines.py --fix docs scripts tests
-    ruff check --fix --exit-zero docs scripts tests
-    ruff format docs scripts tests
+    python3 scripts/blank-lines.py --fix docs scripts src tests
+    ruff check --fix --exit-zero docs scripts src tests
+    ruff format docs scripts src tests
     nixfmt flake.nix
     rumdl fmt .
     yamlfmt .github .yamlfmt .yamllint.yml
