@@ -11,6 +11,17 @@ default:
 check:
     nix flake check --no-update-lock-file --print-build-logs
 
+# Format each file and apply the safe lint fixes. Run it in `nix develop`.
+fmt:
+    python3 scripts/blank-lines.py --fix docs scripts tests
+    ruff check --fix --exit-zero docs scripts tests
+    ruff format docs scripts tests
+    nixfmt flake.nix
+    rumdl fmt .
+    yamlfmt .github .yamlfmt .yamllint.yml
+    taplo fmt *.toml .taplo.toml
+    just --unstable --fmt
+
 # Prepare a release commit and tag locally; pushing stays a separate step.
 release version:
     #!/usr/bin/env bash

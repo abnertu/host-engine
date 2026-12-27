@@ -19,6 +19,8 @@ Source = "https://github.com/abnertu/nix-adapter"
 
 [tool.pyright]
 include = ["src", "scripts", "tests", "docs"]
+# A copy from the code-quality skill, which owns its checks.
+exclude = ["scripts/blank-lines.py"]
 typeCheckingMode = "standard"
 # The library is strict; tests drive it through fakes and stay standard.
 strict = ["src", "scripts"]
@@ -26,6 +28,8 @@ useLibraryCodeForTypes = true
 
 [tool.ruff]
 line-length = 88
+# A copy from the code-quality skill. Replace it as a whole, never edit it.
+extend-exclude = ["scripts/blank-lines.py"]
 
 [tool.ruff.lint]
 select = [
@@ -60,3 +64,7 @@ ignore = ["E501"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
+
+[tool.rumdl]
+# One paragraph or list item stays on one line.
+disable = ["MD013"]

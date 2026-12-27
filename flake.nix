@@ -17,6 +17,22 @@
       forAllSystems = nixpkgs.lib.genAttrs supportedSystems;
       # pyproject.toml holds the only version literal.
       inherit (builtins.fromTOML (builtins.readFile ./pyproject.toml)) project;
+
+      # The checks and `just fmt` use the same tools.
+      sourceTools = pkgs: [
+        pkgs.actionlint
+        pkgs.deadnix
+        pkgs.jq
+        pkgs.just
+        pkgs.nixfmt
+        pkgs.ruff
+        pkgs.rumdl
+        pkgs.shellcheck
+        pkgs.statix
+        pkgs.taplo
+        pkgs.yamlfmt
+        pkgs.yamllint
+      ];
     in
     {
       packages = forAllSystems (
@@ -57,31 +73,38 @@
           source-format =
             pkgs.runCommand "nix-adapter-source-format"
               {
-                nativeBuildInputs = [ pkgs.ruff ];
+                nativeBuildInputs = sourceTools pkgs ++ [ pkgs.python3 ];
               }
               ''
-                ruff check --no-cache ${./.}
-                ruff format --no-cache --check ${./.}
+                cd ${./.}
+                ruff format --no-cache --check .
+                # A new layout of src/ changes shipped code, so it waits for a release.
+                python scripts/blank-lines.py docs scripts tests
+                nixfmt --check flake.nix
+                rumdl fmt --no-cache --check .
+                yamlfmt -lint .github .yamlfmt .yamllint.yml
+                taplo fmt --check *.toml .taplo.toml
+                just --unstable --fmt --check
                 touch "$out"
               '';
 
           source-lint =
             pkgs.runCommand "nix-adapter-source-lint"
               {
-                nativeBuildInputs = [
-                  pkgs.actionlint
-                  pkgs.deadnix
-                  pkgs.nixfmt
-                  pkgs.shellcheck
-                  pkgs.statix
-                ];
+                nativeBuildInputs = sourceTools pkgs;
               }
               ''
                 cd ${./.}
+                ruff check --no-cache .
                 statix check .
                 deadnix --fail flake.nix
-                nixfmt --check flake.nix
+                # This also checks each relative link and its anchor (MD057 and MD051).
+                rumdl check --no-cache .
+                yamllint --strict .github .yamlfmt .yamllint.yml
                 actionlint .github/workflows/*.yml
+                taplo lint *.toml .taplo.toml
+                # The demo shows this file, so its layout stays as the README has it.
+                jq empty docs/assets/demo/manifest.json
                 touch "$out"
               '';
 
@@ -105,13 +128,11 @@
         in
         {
           default = pkgs.mkShell {
-            packages = [
+            packages = sourceTools pkgs ++ [
               self.packages.${system}.adapterPython
               pkgs.python3Packages.flit-core
               pkgs.pyright
-              pkgs.ruff
               pkgs.git-cliff
-              pkgs.just
             ];
           };
         }
