@@ -22,6 +22,10 @@ fmt:
     taplo fmt *.toml .taplo.toml
     just --unstable --fmt
 
+# Write docs/reference/ from the docstrings of the working tree. Run it in `nix develop`.
+reference:
+    PYTHONPATH="src:${PYTHONPATH:-}" python scripts/generate_reference.py
+
 # Prepare a release commit and tag locally; pushing stays a separate step.
 release version:
     #!/usr/bin/env bash

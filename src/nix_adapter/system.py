@@ -1,4 +1,4 @@
-"""General Linux system administration and hardware inspection primitives.
+"""Linux system primitives: hostname, timezone, NTP, discard support and subordinate ID ranges.
 
 Each helper that takes a `Native` runs its command through it and raises
 `Conflict` as `Native.run` does when the command fails.

@@ -47,6 +47,7 @@ nix-adapter is a generic Python and Nix library of reconciliation primitives.
 - Load the `code-quality` skill before you change code.
 - Validate with `nix flake check`. It runs the unit tests, pyright strict, and the formatter and linter of each language.
 - Format the files with `nix develop -c just fmt`. It also applies the safe lint fixes.
+- Run `nix develop -c just reference` after you change a public name or its docstring. `nix flake check` fails while `docs/reference/` is stale.
 - `python -m unittest` in the dev shell tests the installed store copy, not the working tree.
 - Flakes see tracked files only. Stage each new file with `git add` before a Nix command.
 

@@ -1,4 +1,4 @@
-"""Invocation settings that the CLI harness hands to each adapter."""
+"""Invocation settings, such as `--verbose` and `--color`, that the CLI harness hands to each adapter."""
 
 from __future__ import annotations
 

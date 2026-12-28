@@ -1,26 +1,6 @@
 # API
 
-Import each public name from the package `nix_adapter`. The [README](../README.md) shows a complete adapter.
-
-## Modules
-
-| Module | Provides |
-| --- | --- |
-| `base` | `BaseAdapter[M]`: manifest access, files, commands, unit convergence, `plan_file` and `plan_unit` |
-| `service` | `BaseServiceAdapter`: one service with its account and unit files |
-| `cli` | `run_adapter_cli` and the `Adapter`, `Purgeable` and `ExtraPhases` protocols |
-| `context` | `AdapterContext`: the `--verbose` and `--color` settings of one invocation |
-| `files` | `Files`: owned paths, atomic text, byte and symlink writes, pending markers, drop-in checks and config parsers |
-| `io` | Atomic, symlink-safe file operations |
-| `native` | `Native`: a command runner that keeps stdout, stderr and timeout output, with redaction |
-| `systemd` | `Systemd`: unit inspection and control |
-| `system` | Hostname, timezone, NTP, discard support and subordinate ID ranges |
-| `plan` | `Change` and `render`: plan lines with `= ~ + ! -` markers |
-| `progress` | `Progress`: a task display that yields the terminal to command output |
-| `lock` | `operation_lock`: an exclusive lock around one operation |
-| `manifest` | `validate`: check manifest keys against a `TypedDict` |
-| `testing` | `FakeNative` and `FakeProcess` for adapter tests |
-| `toml` | `parse_toml` and `dump_toml` |
+Import each public name from the package `nix_adapter`. The [README](../README.md) shows a complete adapter. The [API reference](reference/api.md) lists each name by module.
 
 ## Errors
 

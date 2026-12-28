@@ -1,4 +1,4 @@
-"""Plan output: what converge would change, reported without changing anything."""
+"""Plan output with `= ~ + ! -` markers: what converge would change, reported without changing anything."""
 
 from __future__ import annotations
 

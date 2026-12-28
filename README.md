@@ -89,7 +89,8 @@ The phases are `preflight`, `plan` and `converge`. An adapter can add `purge` (t
 
 | Document | Content |
 | --- | --- |
-| [API](docs/api.md) | The modules, the errors, the subordinate ID helpers, adapter tests and the ownership boundary |
+| [API reference](docs/reference/api.md) | Each public name by module, generated from the docstrings |
+| [API](docs/api.md) | The errors, the subordinate ID helpers, adapter tests and the ownership boundary |
 | [Releases](docs/releases.md) | The validation gate of the release workflow |
 
 ## License

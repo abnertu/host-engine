@@ -107,6 +107,17 @@
                 touch "$out"
               '';
 
+          docs-reference =
+            pkgs.runCommand "nix-adapter-docs-reference"
+              {
+                nativeBuildInputs = [ python ];
+              }
+              ''
+                cd ${./.}
+                python -B scripts/generate_reference.py --check
+                touch "$out"
+              '';
+
           python-types =
             pkgs.runCommand "nix-adapter-python-types"
               {
