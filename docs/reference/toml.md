@@ -16,7 +16,7 @@ Return `data` as TOML text.
 
 In each table, plain keys come first, then tables, then arrays of tables. Comments and the layout of an earlier file are not kept.
 
-It supports strings, integers, finite floats, Booleans, lists and dictionaries. Raise `TypeError` for another type. Of the control characters in a string, it escapes only newline, carriage return and tab.
+It supports strings, integers, floats, Booleans, lists and dictionaries. Raise `TypeError` for another type. Raise `ValueError` for a string or a key with a surrogate character, which TOML cannot hold.
 
 ## `parse_toml`
 

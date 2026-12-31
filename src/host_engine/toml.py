@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import tomllib
 from typing import Any, cast
@@ -11,12 +12,27 @@ def _format_key(key: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9_-]+", key):
         return key
 
-    escaped = key.replace("\\", "\\\\").replace('"', '\\"')
-
-    return f'"{escaped}"'
+    return _dump_string(key)
 
 
-STRING_ESCAPES = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t"}
+# TOML 1.0 forbids each control character other than tab in a basic string.
+STRING_ESCAPES = {
+    **{chr(code): f"\\u{code:04X}" for code in (*range(0x20), 0x7F)},
+    "\\": "\\\\",
+    '"': '\\"',
+    "\b": "\\b",
+    "\t": "\\t",
+    "\n": "\\n",
+    "\f": "\\f",
+    "\r": "\\r",
+}
+
+
+def _dump_string(text: str) -> str:
+    if any("\ud800" <= char <= "\udfff" for char in text):
+        raise ValueError("a TOML string cannot hold a surrogate character")
+
+    return '"' + "".join(STRING_ESCAPES.get(char, char) for char in text) + '"'
 
 
 def _dump_value(val: Any) -> str:
@@ -27,9 +43,11 @@ def _dump_value(val: Any) -> str:
             return str(val)
         case float():
             text = str(val)
-            return text if ("." in text or "e" in text.lower()) else f"{text}.0"
+            is_toml = "." in text or "e" in text or not math.isfinite(val)
+
+            return text if is_toml else f"{text}.0"
         case str():
-            return '"' + "".join(STRING_ESCAPES.get(char, char) for char in val) + '"'
+            return _dump_string(val)
         case list():
             items = [_dump_value(item) for item in cast("list[Any]", val)]
             return f"[{', '.join(items)}]"
@@ -88,9 +106,9 @@ def dump_toml(data: dict[str, Any]) -> str:
     In each table, plain keys come first, then tables, then arrays of tables.
     Comments and the layout of an earlier file are not kept.
 
-    It supports strings, integers, finite floats, Booleans, lists and
-    dictionaries. Raise `TypeError` for another type. Of the control characters
-    in a string, it escapes only newline, carriage return and tab.
+    It supports strings, integers, floats, Booleans, lists and dictionaries.
+    Raise `TypeError` for another type. Raise `ValueError` for a string or a
+    key with a surrogate character, which TOML cannot hold.
     """
     lines = _dump_table(data, [])
     res = "\n".join(lines)
