@@ -2,198 +2,100 @@
 
 # API reference
 
-Import each name from the package `host_engine`, unless its section names another.
+Each section names the module to import from. A name links to its signature and its full description.
 
-## `base`
+## `host_engine`
 
-The base class of each adapter: manifest access, plan lines, unit and file changes.
+Build adapters that make a host match a declaration that Nix evaluated.
 
-| Name | Description |
-| --- | --- |
-| `BaseAdapter` | Base for adapters that converge native state toward a manifest of type `M`. |
-
-## `cli`
-
-The command line of an adapter: `ADAPTER MANIFEST PHASE [--verbose] [--color]`.
+An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 
 | Name | Description |
 | --- | --- |
-| `Adapter` | The phases that each adapter has. `BaseAdapter` implements them. |
-| `ExtraPhases` | An adapter with phases beyond `preflight`, `plan`, `converge` and `purge`. |
-| `Purgeable` | An adapter with the phase `purge`. |
-| `run_adapter_cli` | Run one phase from the command line. Return the exit status. |
+| [`STYLES`](output.md#styles) | A constant. |
+| [`Adapter`](cli.md#adapter) | The phases that each adapter has. `BaseAdapter` implements them. |
+| [`AdapterContext`](context.md#adaptercontext) | The settings of one invocation. |
+| [`BaseAdapter`](base.md#baseadapter) | Base for adapters that converge native state toward a manifest of type `M`. |
+| [`BaseServiceAdapter`](service.md#baseserviceadapter) | A `BaseAdapter` with the checks and changes that one service needs. |
+| [`Change`](plan.md#change) | One line of a plan. `text` names the resource. |
+| [`Conflict`](exceptions.md#conflict) | A state that needs a decision of the operator. The deployment stops. |
+| [`ExtraPhases`](cli.md#extraphases) | An adapter with phases beyond `preflight`, `plan`, `converge` and `purge`. |
+| [`FakeNative`](testing.md#fakenative) | A `Native` that runs no command. It records each one and returns a prepared result. |
+| [`FakeProcess`](testing.md#fakeprocess) | The result of a fake command: its output and its exit status. |
+| [`Files`](files.md#files) | Files below `root`, replaced atomically and with a fixed owner. |
+| [`Native`](native.md#native) | Run commands of `/usr/bin` and capture their output. |
+| [`NotReady`](exceptions.md#notready) | The operator never completed the preparation of an optional adapter. |
+| [`Progress`](progress.md#progress) | The display of sequential or nested tasks on one stream. |
+| [`Purgeable`](cli.md#purgeable) | An adapter with the phase `purge`. |
+| [`Systemd`](systemd.md#systemd) | Units of the system manager, or of the user manager if `user` is set. |
+| [`Task`](progress.md#task) | One running task of a `Progress`. `Progress.task` and `Progress.start` make it. |
+| [`assignments`](files.md#assignments) | Parse an environment-style file. It evaluates no shell syntax. |
+| [`atomic_write`](io.md#atomic_write) | Replace `path` atomically with `content`. Return whether it changed. |
+| [`dump_toml`](toml.md#dump_toml) | Return `data` as TOML text. |
+| [`ensure_directory`](io.md#ensure_directory) | Create the directory `path` with its parents. Give it `mode`, `uid` and `gid`. |
+| [`ensure_subordinate_range`](system.md#ensure_subordinate_range) | Give `user` the range `desired` in the file `path`. |
+| [`ini`](files.md#ini) | Parse a systemd-style INI file into values by `(section, key)`. |
+| [`inspect_subordinate_range`](system.md#inspect_subordinate_range) | Return whether the allocation of `user` in the file `path` is `desired`. |
+| [`locale_gen`](files.md#locale_gen) | Return the `locale.gen` text with `locales` in a managed block. |
+| [`operation_lock`](lock.md#operation_lock) | Hold an exclusive lock on the file `path` for the `with` block. |
+| [`parse_toml`](toml.md#parse_toml) | Return the tables of TOML text. Bytes must be UTF-8. |
+| [`ranges_overlap`](system.md#ranges_overlap) | Return whether two ranges with `start` and `count` share an ID. |
+| [`read_managed`](io.md#read_managed) | Return the text of `path`, or an empty string if it does not exist. |
+| [`regular_file`](io.md#regular_file) | Open the file `name` in the open directory `parent`. Yield the stream and its status. |
+| [`remove_managed_file`](io.md#remove_managed_file) | Remove the regular file `path`. Return whether it existed. |
+| [`remove_subordinate_range`](system.md#remove_subordinate_range) | Remove the range `desired` of `user` from the file `path`. Return whether it changed. |
+| [`render`](plan.md#render) | Return one line for each change, then a summary line. |
+| [`replace_keys`](files.md#replace_keys) | Return the environment-style `text` with the `desired` keys set. |
+| [`run_adapter_cli`](cli.md#run_adapter_cli) | Run one phase from the command line. Return the exit status. |
+| [`subordinate_allocation`](system.md#subordinate_allocation) | Return the allocation of `user` in the file `path`, or None without one. |
+| [`validate`](manifest.md#validate) | Return `data` as the type `schema` if its keys match exactly. |
 
-## `context`
+## `host_engine.output`
 
-How the operator invoked an adapter.
+Format the output of an adapter: the color decision, the palette and each line.
 
-| Name | Description |
-| --- | --- |
-| `AdapterContext` | The settings of one invocation. |
-
-## `exceptions`
-
-The errors that stop an adapter.
-
-| Name | Description |
-| --- | --- |
-| `Conflict` | A state that needs a decision of the operator. The deployment stops. |
-| `NotReady` | The operator never completed the preparation of an optional adapter. |
-
-## `files`
-
-Read and replace files below a root, and parse the configuration files of a host.
-
-| Name | Description |
-| --- | --- |
-| `Files` | Files below `root`, replaced atomically and with a fixed owner. |
-| `assignments` | Parse an environment-style file. It evaluates no shell syntax. |
-| `ini` | Parse a systemd-style INI file into values by `(section, key)`. |
-| `locale_gen` | Return the `locale.gen` text with `locales` in a managed block. |
-| `replace_keys` | Return the environment-style `text` with the `desired` keys set. |
-
-## `io`
-
-Read and replace one file by its real path, without a root or a manifest.
-
-| Name | Description |
-| --- | --- |
-| `atomic_write` | Replace `path` atomically with `content`. Return whether it changed. |
-| `ensure_directory` | Create the directory `path` with its parents. Give it `mode`, `uid` and `gid`. |
-| `read_managed` | Return the text of `path`, or an empty string if it does not exist. |
-| `regular_file` | Open the file `name` in the open directory `parent`. Yield the stream and its status. |
-| `remove_managed_file` | Remove the regular file `path`. Return whether it existed. |
-
-## `lock`
-
-Let only one process do an operation at a time.
+The functions return text, and the caller prints it. The module needs only the standard library. `STYLES` holds the style of each change kind.
 
 | Name | Description |
 | --- | --- |
-| `operation_lock` | Hold an exclusive lock on the file `path` for the `with` block. |
+| [`STYLES`](output.md#styles) | A constant. |
+| [`Style`](output.md#style) | The meaning of a style, with its SGR parameters. |
+| [`converged_line`](output.md#converged_line) | Return the line with the counts of the phase `label`. |
+| [`decorated`](output.md#decorated) | Return whether `stream` takes colors and a progress display. |
+| [`plan_line`](output.md#plan_line) | Return the line of a planned change: the marker `kind` and `text` in one style. |
+| [`result_line`](output.md#result_line) | Return a result line: `words` in the plan style of `kind`, then `rest` without a style. |
+| [`styled`](output.md#styled) | Return `text` in the SGR style `style` if `color` is set, or else unchanged. |
 
-## `manifest`
+## `host_engine.resources`
 
-Check a manifest from Nix against the `TypedDict` that the adapter expects.
+Converge and withdraw typed resources: files, units, routes and prepared assets.
 
-| Name | Description |
-| --- | --- |
-| `validate` | Return `data` as the type `schema` if its keys match exactly. |
-
-## `native`
-
-Run host commands with complete, redacted diagnostics.
-
-| Name | Description |
-| --- | --- |
-| `Native` | Run commands of `/usr/bin` and capture their output. |
-
-## `output`
-
-Format the output of an adapter: the color decision, the palette and each line. Import these names from `host_engine.output`.
+An adapter gets the resources that Nix declares. It converges them, records what it changed, and withdraws what the declaration no longer holds.
 
 | Name | Description |
 | --- | --- |
-| `STYLES` | A constant of type `dict`. |
-| `Style` | The meaning of a style, with its SGR parameters. |
-| `converged_line` | Return the line with the counts of the phase `label`. |
-| `decorated` | Return whether `stream` takes colors and a progress display. |
-| `plan_line` | Return the line of a planned change: the marker `kind` and `text` in one style. |
-| `result_line` | Return a result line: `words` in the plan style of `kind`, then `rest` without a style. |
-| `styled` | Return `text` in the SGR style `style` if `color` is set, or else unchanged. |
+| [`Assets`](resources.schema.md#assets) | What an operator prepares. The owner only verifies it. |
+| [`Check`](resources.schema.md#check) | An address that must answer after the units start. `name` names it in messages. |
+| [`EtcEntry`](resources.schema.md#etcentry) | One file or symlink below `/etc`. |
+| [`FileState`](resources.store.md#filestate) | A type alias. |
+| [`GroupAdapter`](resources.group.md#groupadapter) | The phases of one group of resources that Nix describes in one manifest. |
+| [`GroupRequest`](resources.schema.md#grouprequest) | The manifest of a `GroupAdapter`: `Resources` with these keys. |
+| [`Owner`](resources.receipts.md#owner) | The project that owns the records, with the paths and names that it gives them. |
+| [`Receipt`](resources.receipts.md#receipt) | What an owner changed on the host, for one adapter. |
+| [`Resources`](resources.schema.md#resources) | The files and units of one manifest. |
+| [`Route`](resources.schema.md#route) | A Tailscale Serve route from the HTTPS `port` of the tailnet to the local address `target`. |
+| [`UnitEntry`](resources.schema.md#unitentry) | One enabled unit. A unit that has only a drop-in is listed if it has triggers. |
+| [`Units`](resources.units.md#units) | The files and units of one receipt, for an adapter with phases of its own. |
+| [`file_key`](resources.receipts.md#file_key) | Return the record key of the entry `name` below `/etc`. |
+| [`named_units`](resources.etc.md#named_units) | Return the units that the lines `<key>=` of the unit file `text` name. |
+| [`run_group`](resources.group.md#run_group) | Run one phase of a group from the command line. Return its exit status. |
+| [`upgrade_action`](resources.store.md#upgrade_action) | Return the pending action that restarts `unit` after an upgrade of its package. |
 
-## `plan`
+## `host_engine.resources.testing`
 
-The plan of an adapter: what `converge` would change.
-
-| Name | Description |
-| --- | --- |
-| `Change` | One line of a plan. `text` names the resource. |
-| `render` | Return one line for each change, then a summary line. |
-
-## `progress`
-
-Show the progress of tasks on a terminal, or as plain lines in a log.
-
-| Name | Description |
-| --- | --- |
-| `Progress` | The display of sequential or nested tasks on one stream. |
-| `Task` | One running task of a `Progress`. `Progress.task` and `Progress.start` make it. |
-
-## `resources`
-
-Converge and withdraw typed resources: files, units, routes and prepared assets. Import these names from `host_engine.resources`.
+A fake host for the tests of a group: systemd, Tailscale Serve, curl and pacman.
 
 | Name | Description |
 | --- | --- |
-| `Assets` | What an operator prepares. The owner only verifies it. |
-| `Check` | An address that must answer after the units start. `name` names it in messages. |
-| `EtcEntry` | One file or symlink below `/etc`. |
-| `FileState` | The type `tuple[Content, int, int, int]`. |
-| `GroupAdapter` | The phases of one group of resources that Nix describes in one manifest. |
-| `GroupRequest` | The manifest of a `GroupAdapter`: `Resources` with these keys. |
-| `Owner` | The project that owns the records, with the paths and names that it gives them. |
-| `Receipt` | What an owner changed on the host, for one adapter. |
-| `Resources` | The files and units of one manifest. |
-| `Route` | A Tailscale Serve route from the HTTPS `port` of the tailnet to the local address `target`. |
-| `UnitEntry` | One enabled unit. A unit that has only a drop-in is listed if it has triggers. |
-| `Units` | The files and units of one receipt, for an adapter with phases of its own. |
-| `file_key` | Return the record key of the entry `name` below `/etc`. |
-| `named_units` | Return the units that the lines `<key>=` of the unit file `text` name. |
-| `run_group` | Run one phase of a group from the command line. Return its exit status. |
-| `upgrade_action` | Return the pending action that restarts `unit` after an upgrade of its package. |
-
-## `resources.testing`
-
-A fake host for the tests of a group: systemd, Tailscale Serve, curl and pacman. Import these names from `host_engine.resources.testing`.
-
-| Name | Description |
-| --- | --- |
-| `Host` | A `FakeNative` that acts as the host below `root`. |
-| `Machine` | A temporary host with the prepared assets of `manifest`, and the phases of its group. |
-
-## `service`
-
-The base class of an adapter that manages one service, its account and its unit file.
-
-| Name | Description |
-| --- | --- |
-| `BaseServiceAdapter` | A `BaseAdapter` with the checks and changes that one service needs. |
-
-## `system`
-
-Read and change the subordinate ID ranges of an account in `/etc/subuid` and `/etc/subgid`.
-
-| Name | Description |
-| --- | --- |
-| `ensure_subordinate_range` | Give `user` the range `desired` in the file `path`. |
-| `inspect_subordinate_range` | Return whether the allocation of `user` in the file `path` is `desired`. |
-| `ranges_overlap` | Return whether two ranges with `start` and `count` share an ID. |
-| `remove_subordinate_range` | Remove the range `desired` of `user` from the file `path`. Return whether it changed. |
-| `subordinate_allocation` | Return the allocation of `user` in the file `path`, or None without one. |
-
-## `systemd`
-
-Read and change systemd units through `systemctl`.
-
-| Name | Description |
-| --- | --- |
-| `Systemd` | Units of the system manager, or of the user manager if `user` is set. |
-
-## `testing`
-
-Test an adapter without a host command.
-
-| Name | Description |
-| --- | --- |
-| `FakeNative` | A `Native` that runs no command. It records each one and returns a prepared result. |
-| `FakeProcess` | The result of a fake command: its output and its exit status. |
-
-## `toml`
-
-Read and write TOML with the standard library only.
-
-| Name | Description |
-| --- | --- |
-| `dump_toml` | Return `data` as TOML text. |
-| `parse_toml` | Return the tables of TOML text. Bytes must be UTF-8. |
+| [`Host`](resources.testing.md#host) | A `FakeNative` that acts as the host below `root`. |
+| [`Machine`](resources.testing.md#machine) | A temporary host with the prepared assets of `manifest`, and the phases of its group. |

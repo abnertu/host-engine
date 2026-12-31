@@ -1,0 +1,165 @@
+<!-- Generated from the docstrings by `just reference`. Do not edit. -->
+
+# `host_engine.resources.testing`
+
+A fake host for the tests of a group: systemd, Tailscale Serve, curl and pacman.
+
+Import from `host_engine.resources.testing`. [All public names](api.md).
+
+## `Host`
+
+```python
+class Host(FakeNative):
+    def __init__(self, root: Path, reads: dict[str, list[str]])
+```
+
+A `FakeNative` that acts as the host below `root`.
+
+A unit loads files as in systemd: its unit file at `daemon-reload`, and the files that `reads` lists when it starts or reloads. Another command needs a method with its name in a subclass, with `_` for `-`.
+
+A test can read and set these attributes:
+
+- `enabled`: the enabled units.
+- `running`: the texts that each running unit loaded, its unit file first.
+- `loaded`: the unit files that systemd knows.
+- `starts`: how many times each unit started.
+- `absent`: the units that systemd does not find.
+- `serve`: the target of each Tailscale Serve port.
+- `other_serve`: other parts of the Serve status, such as a route of a service.
+- `tailscale_down`: whether Tailscale fails.
+- `silent`: the addresses that do not answer curl.
+- `owners`: the pacman package that owns each path.
+
+It inherits the members of [`FakeNative`](testing.md#fakenative).
+
+### `Host.text`
+
+```python
+def text(self, name: str) -> str | None
+```
+
+Return the text of the host path `name`, or None if it does not exist.
+
+### `Host.files`
+
+```python
+def files(self, unit: str) -> list[str | None]
+```
+
+Return the texts of the files that `unit` reads.
+
+### `Host.run`
+
+```python
+def run(self, *args, check=True, **kwargs)
+```
+
+Record the command and run the method with its name.
+
+Raise `Conflict` if the command fails and `check` is set. Other keyword arguments are ignored.
+
+### `Host.systemctl`
+
+```python
+def systemctl(self, *args)
+```
+
+Act as `systemctl`. Return the exit status and the output.
+
+### `Host.query`
+
+```python
+def query(self, verb, name)
+```
+
+Answer the `systemctl` verbs `show`, `is-enabled` and `is-active` for a unit.
+
+### `Host.tailscale`
+
+```python
+def tailscale(self, _serve, *args)
+```
+
+Act as `tailscale serve`. Return the exit status and the output.
+
+### `Host.curl`
+
+```python
+def curl(self, *args)
+```
+
+Act as curl. Return 22 for an address in `silent`, or else 0.
+
+### `Host.pacman`
+
+```python
+def pacman(self, query, name)
+```
+
+Act as `pacman` for one query. Each package has the version 1.0.
+
+## `Machine`
+
+```python
+class Machine:
+    def __init__(
+        self,
+        kind: type[GroupAdapter],
+        root: Path,
+        manifest: dict,
+        reads: dict[str, list[str]],
+    )
+```
+
+A temporary host with the prepared assets of `manifest`, and the phases of its group.
+
+- `kind`: the adapter class of the consumer, which sets `owner`.
+- `root`: an empty directory.
+- `manifest`: the manifest of the group, with `assets`.
+- `reads`: the files that each unit reads, as in `Host`.
+
+The attribute `host` is the `Host`. `context` is the context of each adapter.
+
+### `Machine.prepare`
+
+```python
+def prepare(self, name: str, text: str) -> Path
+```
+
+Write the host path `name` with `text`, as an operator does. Return its real path.
+
+### `Machine.adapter`
+
+```python
+def adapter(self, manifest)
+```
+
+Return a new adapter for `manifest` on this host.
+
+### `Machine.deploy`
+
+```python
+def deploy(self, manifest)
+```
+
+Run the phases of one deployment. Return False if the group is not ready.
+
+They are `preflight`, `withdraw` and, if the manifest has units, `converge`. Each phase gets a new adapter, as on a real host.
+
+### `Machine.uninstall`
+
+```python
+def uninstall(self, manifest)
+```
+
+Run `purgecheck` and `purge`.
+
+### `Machine.native_state`
+
+```python
+def native_state(self)
+```
+
+Return what the host holds and runs, without the records of the owner.
+
+Compare two results to prove that a second run or a withdrawal changes nothing else.
