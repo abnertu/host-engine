@@ -1,6 +1,7 @@
 """Primitives for reconciling native host state against Nix-evaluated declarations."""
 
 from importlib.metadata import version
+from typing import TYPE_CHECKING
 
 from .base import BaseAdapter
 from .cli import Adapter, ExtraPhases, Purgeable, run_adapter_cli
@@ -19,7 +20,6 @@ from .manifest import validate
 from .native import Native
 from .output import STYLES
 from .plan import Change, render
-from .progress import Progress, Task
 from .service import BaseServiceAdapter
 from .system import (
     ensure_subordinate_range,
@@ -31,6 +31,9 @@ from .system import (
 from .systemd import Systemd
 from .testing import FakeNative, FakeProcess
 from .toml import dump_toml, parse_toml
+
+if TYPE_CHECKING:
+    from .progress import Progress, Task
 
 __version__ = version("host_engine")
 
@@ -73,3 +76,16 @@ __all__ = [
     "subordinate_allocation",
     "validate",
 ]
+
+
+# A type checker that sees `__getattr__` accepts each name, also a wrong one.
+if not TYPE_CHECKING:
+
+    def __getattr__(name: str) -> object:
+        # `progress` loads rich, and most programs show no progress display.
+        if name in ("Progress", "Task"):
+            from . import progress
+
+            return getattr(progress, name)
+
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

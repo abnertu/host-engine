@@ -1,7 +1,9 @@
 """Generate docs/reference/api.md from the package, or check that it is current."""
 
 import inspect
+import pkgutil
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import host_engine
@@ -40,6 +42,11 @@ def owner(name: str) -> str:
 
 def reference() -> str:
     """Render one table of public names for each module."""
+    # The package loads some modules on first use, and `getmembers` in
+    # `owner` sees only what is loaded.
+    for submodule in pkgutil.iter_modules(host_engine.__path__):
+        import_module(f"{host_engine.__name__}.{submodule.name}")
+
     modules: dict[str, list[str]] = {}
     for name in host_engine.__all__:
         modules.setdefault(owner(name), []).append(name)
