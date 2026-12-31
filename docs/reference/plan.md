@@ -4,6 +4,8 @@
 
 The plan of an adapter: what `converge` would change.
 
+`Kind` is the marker of a plan line. `Change` describes each marker.
+
 Import from `host_engine`. [All public names](api.md).
 
 ## `Change`
@@ -25,6 +27,12 @@ One line of a plan. `text` names the resource.
 - `!`: a conflict
 - `-`: a skipped resource or a note
 
+## `Kind`
+
+```python
+type Kind = Literal["=", "~", "+", "!", "-"]
+```
+
 ## `render`
 
 ```python
@@ -34,11 +42,3 @@ def render(changes: Iterable[Change], name: str, *, color: bool = False) -> str
 Return one line for each change, then a summary line.
 
 The summary counts the `~` and `+` lines. `name` is the name of the adapter in it.
-
-## `Kind`
-
-```python
-Kind = Literal["=", "~", "+", "!", "-"]
-```
-
-No module exports this type. A signature above names it.

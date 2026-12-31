@@ -6,7 +6,15 @@ The command line of an adapter: `ADAPTER MANIFEST PHASE [--verbose] [--color]`.
 
 The phases are `preflight`, `plan` and `converge`. An adapter adds `purge` through `Purgeable`, and more phases through `ExtraPhases`.
 
+`OPTIONAL_NOT_READY` is the exit status of an adapter whose preparation never completed.
+
 Import from `host_engine`. [All public names](api.md).
+
+## `OPTIONAL_NOT_READY`
+
+```python
+OPTIONAL_NOT_READY: int = 20
+```
 
 ## `Adapter`
 

@@ -3,6 +3,9 @@
 
 The phases are `preflight`, `plan` and `converge`. An adapter adds `purge`
 through `Purgeable`, and more phases through `ExtraPhases`.
+
+`OPTIONAL_NOT_READY` is the exit status of an adapter whose preparation never
+completed.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from .context import AdapterContext
 from .exceptions import Conflict, NotReady
 from .plan import Change, render
 
-OPTIONAL_NOT_READY = 20
+OPTIONAL_NOT_READY: int = 20
 """Exit status of an optional adapter whose preparation never completed."""
 
 FLAGS = frozenset({"--verbose", "--color"})

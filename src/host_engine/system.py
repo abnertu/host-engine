@@ -1,7 +1,8 @@
-"""Read and change the subordinate ID ranges of an account in `/etc/subuid` and
-`/etc/subgid`.
+"""Manage the host name and subordinate ID ranges, and check the discard
+support.
 
-These rules apply to each function that takes a `path`:
+These rules apply to each function that takes a `path`, which is `/etc/subuid`
+or `/etc/subgid`:
 
 - The account can have at most one allocation. `aliases` holds other owner
   names of the same account, such as its numeric UID. The caller must supply
@@ -12,9 +13,9 @@ These rules apply to each function that takes a `path`:
   without a leading zero.
 - Allocations of other accounts are valid if no two ranges overlap.
 
-The functions raise `Conflict` if the file, the account or an argument breaks a
-rule. They also raise it for a file that is a symlink, has hard links or cannot
-be read.
+These functions raise `Conflict` if the file, the account or an argument breaks
+a rule. They also raise it for a file that is a symlink, has hard links or
+cannot be read.
 """
 
 from __future__ import annotations
@@ -75,12 +76,20 @@ def set_timezone(timezone: str, native: Native) -> None:
 
 
 def get_hostname(native: Native, kind: str = "--static") -> str:
-    """Get system hostname using hostnamectl."""
+    """Return the host name that `hostnamectl` reports.
+
+    `kind` is an option of `hostnamectl`: `--static`, `--transient` or
+    `--pretty`. Raise `Conflict` if the command fails.
+    """
     return native.run("hostnamectl", kind).stdout.strip()
 
 
 def set_hostname(hostname: str, native: Native, kind: str = "--static") -> None:
-    """Set system hostname using hostnamectl."""
+    """Set the host name through `hostnamectl`.
+
+    `kind` is an option as in `get_hostname`, and only that name changes. Raise
+    `Conflict` if the command fails.
+    """
     native.run("hostnamectl", kind, "set-hostname", hostname)
 
 
@@ -94,10 +103,11 @@ def is_ntp_synchronized(native: Native) -> bool:
 
 
 def check_discard_support(native: Native) -> bool:
-    """Return `True` if a mounted, unencrypted block device supports discard.
+    """Return True if a mounted block device supports discard.
 
-    Raise `Conflict` if a mounted device is encrypted, or if `lsblk` finds no
-    mounted discard-capable device.
+    It never returns False. Raise `Conflict` if no mounted device supports
+    discard, if a mounted device is encrypted, or if `lsblk` fails. Encryption
+    needs a separate decision, because discard shows which blocks are unused.
     """
     data = json.loads(
         native.run(

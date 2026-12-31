@@ -4,7 +4,15 @@
 
 Read and replace files below a root, and parse the configuration files of a host.
 
+`SYSTEMD_BASES` holds the directories where systemd reads configuration, lowest priority first. Append `/systemd/<name>` to each for one source.
+
 Import from `host_engine`. [All public names](api.md).
+
+## `SYSTEMD_BASES`
+
+```python
+SYSTEMD_BASES: tuple[str, ...] = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
+```
 
 ## `Files`
 

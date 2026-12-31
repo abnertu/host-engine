@@ -129,6 +129,9 @@ def literal(value: object, name: str = "") -> str:
             text = f"0o{value:o}"
         case dict():
             text = f"{{{', '.join(dict_items(typing.cast(object, value)))}}}"
+        case tuple() if value:
+            items = typing.cast("tuple[object, ...]", value)
+            text = f"({', '.join(map(literal, items))}{',' * (len(items) == 1)})"
         case None | bool() | int() | float() | tuple():
             text = repr(typing.cast(object, value))
         case frozenset() if not value:

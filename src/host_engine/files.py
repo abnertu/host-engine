@@ -1,5 +1,8 @@
 """Read and replace files below a root, and parse the configuration files of a
 host.
+
+`SYSTEMD_BASES` holds the directories where systemd reads configuration, lowest
+priority first. Append `/systemd/<name>` to each for one source.
 """
 
 from __future__ import annotations
@@ -170,7 +173,7 @@ NO_COMPONENT = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 
 # A consumer and a host know this name from before the rename to host-engine.
 TEMPORARY_PREFIX = ".nix-adapter."
-SYSTEMD_BASES = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
+SYSTEMD_BASES: tuple[str, ...] = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
 """Where systemd reads configuration, from vendor (lowest) to admin (highest)."""
 
 

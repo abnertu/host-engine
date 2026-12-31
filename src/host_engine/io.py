@@ -20,10 +20,18 @@ from .exceptions import Conflict
 
 @contextmanager
 def directory_fd(path: Path, *, create: bool = False):
-    """Walk absolute directories without following symlinks; hold each opened inode.
+    """Open the directory `path` for the `with` block, and yield its
+    descriptor.
 
-    All later reads, replacement and metadata operations are relative to this
-    descriptor, so swapping an ancestor cannot redirect a privileged operation.
+    It opens one component at a time from `/`, and follows no symlink. Use the
+    descriptor for each later operation in the directory. A process that
+    replaces a parent then cannot redirect the operation.
+
+    `create` makes each missing directory with mode 0755.
+
+    Raise `Conflict` for a relative path, a path with `..`, or a component that
+    is a symlink or no directory. Without `create`, a missing directory raises
+    `FileNotFoundError`.
     """
     if not path.is_absolute() or ".." in path.parts:
         raise Conflict(f"managed path must be absolute without traversal: {path}")

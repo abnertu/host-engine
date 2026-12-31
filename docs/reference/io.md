@@ -35,6 +35,21 @@ A file with the same content, mode and owner is not written. Missing directories
 
 Raise as `read_managed` does. A process that is not root raises `Conflict` for a file of another user. It raises `OSError` if it cannot set the owner.
 
+## `directory_fd`
+
+```python
+@contextmanager
+def directory_fd(path: Path, *, create: bool = False)
+```
+
+Open the directory `path` for the `with` block, and yield its descriptor.
+
+It opens one component at a time from `/`, and follows no symlink. Use the descriptor for each later operation in the directory. A process that replaces a parent then cannot redirect the operation.
+
+`create` makes each missing directory with mode 0755.
+
+Raise `Conflict` for a relative path, a path with `..`, or a component that is a symlink or no directory. Without `create`, a missing directory raises `FileNotFoundError`.
+
 ## `ensure_directory`
 
 ```python

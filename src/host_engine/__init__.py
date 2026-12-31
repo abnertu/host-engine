@@ -8,12 +8,19 @@ from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 from .base import BaseAdapter
-from .cli import Adapter, ExtraPhases, Purgeable, run_adapter_cli
+from .cli import (
+    OPTIONAL_NOT_READY,
+    Adapter,
+    ExtraPhases,
+    Purgeable,
+    run_adapter_cli,
+)
 from .context import AdapterContext
 from .exceptions import Conflict, NotReady
-from .files import Files, assignments, ini, locale_gen, replace_keys
+from .files import SYSTEMD_BASES, Files, assignments, ini, locale_gen, replace_keys
 from .io import (
     atomic_write,
+    directory_fd,
     ensure_directory,
     read_managed,
     regular_file,
@@ -23,13 +30,16 @@ from .lock import operation_lock
 from .manifest import validate
 from .native import Native
 from .output import STYLES
-from .plan import Change, render
+from .plan import Change, Kind, render
 from .service import BaseServiceAdapter
 from .system import (
+    check_discard_support,
     ensure_subordinate_range,
+    get_hostname,
     inspect_subordinate_range,
     ranges_overlap,
     remove_subordinate_range,
+    set_hostname,
     subordinate_allocation,
 )
 from .systemd import Systemd
@@ -42,7 +52,9 @@ if TYPE_CHECKING:
 __version__ = version("host_engine")
 
 __all__ = [
+    "OPTIONAL_NOT_READY",
     "STYLES",
+    "SYSTEMD_BASES",
     "Adapter",
     "AdapterContext",
     "BaseAdapter",
@@ -53,6 +65,7 @@ __all__ = [
     "FakeNative",
     "FakeProcess",
     "Files",
+    "Kind",
     "Native",
     "NotReady",
     "Progress",
@@ -61,9 +74,12 @@ __all__ = [
     "Task",
     "assignments",
     "atomic_write",
+    "check_discard_support",
+    "directory_fd",
     "dump_toml",
     "ensure_directory",
     "ensure_subordinate_range",
+    "get_hostname",
     "ini",
     "inspect_subordinate_range",
     "locale_gen",
@@ -77,6 +93,7 @@ __all__ = [
     "render",
     "replace_keys",
     "run_adapter_cli",
+    "set_hostname",
     "subordinate_allocation",
     "validate",
 ]

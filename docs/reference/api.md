@@ -12,7 +12,9 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 
 | Name | Description |
 | --- | --- |
+| [`OPTIONAL_NOT_READY`](cli.md#optional_not_ready) | A constant. |
 | [`STYLES`](output.md#styles) | A constant. |
+| [`SYSTEMD_BASES`](files.md#systemd_bases) | A constant. |
 | [`Adapter`](cli.md#adapter) | The phases that each adapter has. `BaseAdapter` implements them. |
 | [`AdapterContext`](context.md#adaptercontext) | The settings of one invocation. |
 | [`BaseAdapter`](base.md#baseadapter) | Base for adapters that converge native state toward a manifest of type `M`. |
@@ -23,6 +25,7 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 | [`FakeNative`](testing.md#fakenative) | A `Native` that runs no command. It records each one and returns a prepared result. |
 | [`FakeProcess`](testing.md#fakeprocess) | The result of a fake command: its output and its exit status. |
 | [`Files`](files.md#files) | Files below `root`, replaced atomically and with a fixed owner. |
+| [`Kind`](plan.md#kind) | A type alias. |
 | [`Native`](native.md#native) | Run commands of `/usr/bin` and capture their output. |
 | [`NotReady`](exceptions.md#notready) | The operator never completed the preparation of an optional adapter. |
 | [`Progress`](progress.md#progress) | The display of sequential or nested tasks on one stream. |
@@ -31,9 +34,12 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 | [`Task`](progress.md#task) | One running task of a `Progress`. `Progress.task` and `Progress.start` make it. |
 | [`assignments`](files.md#assignments) | Parse an environment-style file. It evaluates no shell syntax. |
 | [`atomic_write`](io.md#atomic_write) | Replace `path` atomically with `content`. Return whether it changed. |
+| [`check_discard_support`](system.md#check_discard_support) | Return True if a mounted block device supports discard. |
+| [`directory_fd`](io.md#directory_fd) | Open the directory `path` for the `with` block, and yield its descriptor. |
 | [`dump_toml`](toml.md#dump_toml) | Return `data` as TOML text. |
 | [`ensure_directory`](io.md#ensure_directory) | Create the directory `path` with its parents. Give it `mode`, `uid` and `gid`. |
 | [`ensure_subordinate_range`](system.md#ensure_subordinate_range) | Give `user` the range `desired` in the file `path`. |
+| [`get_hostname`](system.md#get_hostname) | Return the host name that `hostnamectl` reports. |
 | [`ini`](files.md#ini) | Parse a systemd-style INI file into values by `(section, key)`. |
 | [`inspect_subordinate_range`](system.md#inspect_subordinate_range) | Return whether the allocation of `user` in the file `path` is `desired`. |
 | [`locale_gen`](files.md#locale_gen) | Return the `locale.gen` text with `locales` in a managed block. |
@@ -47,6 +53,7 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 | [`render`](plan.md#render) | Return one line for each change, then a summary line. |
 | [`replace_keys`](files.md#replace_keys) | Return the environment-style `text` with the `desired` keys set. |
 | [`run_adapter_cli`](cli.md#run_adapter_cli) | Run one phase from the command line. Return the exit status. |
+| [`set_hostname`](system.md#set_hostname) | Set the host name through `hostnamectl`. |
 | [`subordinate_allocation`](system.md#subordinate_allocation) | Return the allocation of `user` in the file `path`, or None without one. |
 | [`validate`](manifest.md#validate) | Return `data` as the type `schema` if its keys match exactly. |
 

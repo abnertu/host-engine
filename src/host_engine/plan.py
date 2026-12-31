@@ -1,4 +1,7 @@
-"""The plan of an adapter: what `converge` would change."""
+"""The plan of an adapter: what `converge` would change.
+
+`Kind` is the marker of a plan line. `Change` describes each marker.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +13,7 @@ from .output import Style, plan_line, styled
 
 # = unchanged, ~ change, + addition, ! conflict, - skipped. The symbol carries
 # the meaning; color only emphasizes it on a terminal.
-Kind = Literal["=", "~", "+", "!", "-"]
+type Kind = Literal["=", "~", "+", "!", "-"]
 
 PENDING_KINDS = ("~", "+")
 
