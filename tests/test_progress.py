@@ -156,16 +156,21 @@ class ProgressTests(unittest.TestCase):
             self.assertNotIn(b"\x1b[", output, environment)
             self.assertIn(b"plain", output, environment)
 
-    def test_rich_loads_only_for_a_progress_display(self):
-        # Status 3 means that rich loaded, status 1 that the import failed.
-        code = (
-            "import host_engine, host_engine.output, sys; "
-            "sys.exit(3 if 'rich' in sys.modules else 0)"
-        )
+    def test_output_loads_no_other_module_and_an_adapter_no_rich(self):
+        """A command that prints with `output` must start fast."""
+        code = """
+import sys
+import host_engine.output
+print(*sorted(name for name in sys.modules if name.startswith("host_engine")))
+from host_engine import BaseAdapter, run_adapter_cli
+print("rich" in sys.modules)
+"""
         result = subprocess.run(
             [sys.executable, "-c", code], capture_output=True, text=True
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout, "host_engine host_engine.output\nFalse\n", result.stderr
+        )
 
     def test_unknown_task_refreshes_timer_without_explicit_updates(self):
         master, process = self._pty_process(
