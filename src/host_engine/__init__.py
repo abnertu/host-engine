@@ -17,7 +17,8 @@ from .io import (
 from .lock import operation_lock
 from .manifest import validate
 from .native import Native
-from .plan import STYLES, Change, render
+from .output import STYLES
+from .plan import Change, render
 from .progress import Progress, Task
 from .service import BaseServiceAdapter
 from .system import (

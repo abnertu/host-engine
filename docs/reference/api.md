@@ -88,13 +88,20 @@ Native command runner with lossless, redacted failure diagnostics.
 | --- | --- |
 | `Native` | Run host commands while preserving complete diagnostics. |
 
+## `output`
+
+The output of an adapter: the color decision, the palette and each line format.
+
+| Name | Description |
+| --- | --- |
+| `STYLES` | A constant of type `dict`. |
+
 ## `plan`
 
 Plan output with `= ~ + ! -` markers: what converge would change, reported without changing anything.
 
 | Name | Description |
 | --- | --- |
-| `STYLES` | A constant of type `dict`. |
 | `Change` | One planned outcome: its kind and a line that names the resource. |
 | `render` | One line per change, then a summary of what would be updated. |
 

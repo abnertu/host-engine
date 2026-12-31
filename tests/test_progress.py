@@ -1,4 +1,5 @@
 import fcntl
+import io
 import os
 import pty
 import re
@@ -9,6 +10,8 @@ import sys
 import time
 import unittest
 from pathlib import Path
+
+from host_engine import Progress
 
 ROOT = Path(__file__).parent
 # Builders run many derivations at once; Python's start alone can take seconds.
@@ -132,11 +135,13 @@ class ProgressTests(unittest.TestCase):
         self.assertIn("resize", output)
         self.assertNotIn("\x1b[?1049h", output)
 
-    def test_verbose_term_dumb_and_empty_no_color_never_emit_ansi(self):
+    def test_verbose_dumb_term_no_color_and_ci_never_emit_ansi(self):
         for environment, verbose in (
             ({"TERM": "xterm-256color"}, True),
             ({"TERM": "dumb"}, False),
+            ({"TERM": ""}, False),
             ({"NO_COLOR": ""}, False),
+            ({"CI": "true"}, False),
         ):
             master, process = self._pty_process(
                 script(
@@ -210,6 +215,19 @@ with Progress('nested') as progress:
         self.assertIn("-", output)
         self.assertIn("!", output)
         self.assertNotIn("Traceback", output)
+
+    def test_stream_that_cannot_tell_its_kind_gets_no_output(self):
+        class Broken(io.StringIO):
+            def isatty(self):
+                raise OSError("terminal closed")
+
+        for verbose in (False, True):
+            with self.subTest(verbose=verbose):
+                stream = Broken()
+                with Progress(verbose=verbose, stream=stream) as progress:
+                    progress.start("work").finish()
+
+                self.assertEqual(stream.getvalue(), "")
 
     def test_business_exception_survives_broken_ui_stream(self):
         code = """

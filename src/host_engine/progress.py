@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import os
 import sys
 import time
 import unicodedata
@@ -19,6 +18,8 @@ from rich.progress_bar import ProgressBar
 from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
+
+from .output import decorated
 
 
 def _clean(value: str) -> str:
@@ -91,18 +92,11 @@ class Progress:
         self._disabled = False
         self._closed = False
         try:
-            terminal = self.stream.isatty()
+            self._animated = decorated(self.stream, verbose=verbose)
         except Exception:
-            terminal = False
+            self._animated = False
             self._disabled = True
 
-        self._animated = (
-            terminal
-            and not verbose
-            and (os.environ.get("TERM") or "dumb") != "dumb"
-            and "NO_COLOR" not in os.environ
-            and not os.environ.get("CI")
-        )
         self._unicode = "utf" in (getattr(self.stream, "encoding", "") or "").lower()
         self._console = Console(
             file=self.stream,

@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 from host_engine import AdapterContext, BaseAdapter, Conflict, Files, Native
-from host_engine.plan import STYLES, styled
 from host_engine.resources.receipts import (
     VERSION,
     FileRecord,
@@ -106,23 +105,6 @@ class Store[R: Resources](BaseAdapter[R]):
         self._receipt: Receipt | None = None
         # The bytes of each source store file, read once.
         self.sources: dict[str, bytes] = {}
-
-    def result(self, kind: str, words: str, rest: str = "") -> None:
-        """Print a result line whose `words` have the plan style of `kind`: `+`
-        for an applied change, `-` for what the operator must know or do."""
-        print(styled(words, STYLES[kind], color=self.context.color) + rest)
-
-    def converged(self, label: str, updates: int) -> None:
-        """Print the counts of a phase: one above 0 stands out, and a line of
-        zeros steps back."""
-        color = self.context.color
-        files, actions = (
-            styled(str(count), "1", color=color and count > 0)
-            for count in (updates, self.actions)
-        )
-        line = f"{label} converged: {files} files updated, {actions} runtime actions."
-        quiet = color and not updates and not self.actions
-        print(styled(line, STYLES["="], color=quiet))
 
     @property
     def receipt_path(self) -> str:

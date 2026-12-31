@@ -11,6 +11,7 @@ from .context import AdapterContext
 from .exceptions import Conflict
 from .files import Files
 from .native import Native
+from .output import converged_line, result_line
 from .plan import Change
 from .systemd import UNIT_STATE, Systemd
 
@@ -67,6 +68,17 @@ class BaseAdapter[M: Mapping[str, Any] = dict[str, Any]]:
         Raise `Conflict` as `Native.run` does.
         """
         return self.native.run(*args, check=check)
+
+    def result(self, kind: str, words: str, rest: str = "") -> None:
+        """Print a result line whose `words` have the plan style of `kind`.
+
+        `+` marks an applied change, `-` what the operator must know or do.
+        """
+        print(result_line(kind, words, rest, color=self.context.color))
+
+    def converged(self, label: str, updates: int) -> None:
+        """Print the counts of the phase `label`: `updates` and the actions so far."""
+        print(converged_line(label, updates, self.actions, color=self.context.color))
 
     def unit(self, name: str) -> dict[str, str]:
         """The load, active and unit-file state of unit `name`.
