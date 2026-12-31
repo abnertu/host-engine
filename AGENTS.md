@@ -4,10 +4,11 @@ host-engine is a generic Python library that makes a Linux host match a manifest
 
 ## Ownership
 
+The library does the mechanics, and the adapter that uses it owns all policy. An adapter passes in each path and name of its own, so the library writes state only where an adapter put it.
+
 - Keep the library generic. Feature policy belongs to the adapter that uses it, for example the desired state of a hotspot or a firewall.
 - Keep feature names and project names out of the library. The input of `resources` states results, never steps, conditions or commands.
-- Take each host path, marker name, drop-in name and lock path as a required argument. Give it no default.
-- A missing argument then fails loudly. A default would silently write state at a new location.
+- Take each host path, marker name, drop-in name and lock path as a required argument. Give it no default. A missing argument then fails loudly. A default would silently write state at a new location.
 - `resources` is the exception for the paths that each Linux host with systemd and Nix has:
   - `/etc` for an `environment.etc` entry
   - `/etc/group`
@@ -20,20 +21,23 @@ host-engine is a generic Python library that makes a Linux host match a manifest
 
 - Never read or print the adopted originals, the environment-style files or the credentials of a live host.
 - Keep them out of Git, command arguments, logs and error messages.
-- Use synthetic values in tests and fixtures.
-- Never put a secret in an error. Keep the values of environment-style files out of messages.
+- Use fake values in tests and fixtures.
 - Send command output through `Native` redaction.
-- Never print or log an adopted original. Never copy it outside `adopted/` of the state directory. It can hold secrets.
+- Never copy an adopted original outside `adopted/` of the state directory. It can hold secrets.
 
 ## Library contracts
+
+Each consumer locks a commit of `main`, so no version range protects it from a change. The exports and the error text are what the consumers and their operators depend on.
 
 - Keep the runtime dependencies to the standard library and `rich`.
 - Name the path, unit, command or key in each error.
 - Removing or renaming an export is a breaking change. Mark its commit as breaking.
 - Before 1.0.0, keep no compatibility and write no migration guide.
-- Adapt each consumer to a breaking commit before its lock moves. A consumer locks a commit of `main`, so no version protects it.
+- Adapt each consumer to a breaking commit before its lock moves.
 
 ## Resources
+
+A run can stop at each step, and the next run must be able to continue or to undo. A withdrawal removes what the declaration no longer holds and restores the earlier state. The host also holds files that no adapter wrote, and those belong to its operator.
 
 - Record the intent and the record before the native change. Clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
 - Stop at a withdrawn file that changed since the owner wrote it. An operator edit is then never lost.
@@ -61,7 +65,6 @@ host-engine is a generic Python library that makes a Linux host match a manifest
 - Version releases with [Semantic Versioning 2.0.0](https://semver.org/). In 0.x, a breaking change raises the minor version.
 - Name each release tag `vX.Y.Z`.
 - Raise the version when a plan is complete or a change is breaking. Then write the changelog and tag the commit, as [docs/releases.md](docs/releases.md) describes.
-- A pushed tag publishes nothing for now. Each consumer locks a commit of `main`.
 - Start `publish-release.yml` by hand only when the user asks for a release.
 - Never move a pushed tag. A lock file of a consumer can still name it.
 
@@ -71,7 +74,6 @@ host-engine is a generic Python library that makes a Linux host match a manifest
 - The test must fail when that behavior breaks. Weigh this before you add each test. A test that cannot fail hides the break that it claims to guard.
 - Run throwaway tests freely to check your work.
 - Keep throwaway tests out of the repo unless they meet the bar above.
-- `FakeNative.run` accepts the same arguments as `Native.run` and raises `Conflict` on checked failures.
 - Test subprocess diagnostics with `Native` and a patched `subprocess.run`.
 - Use `resources.testing` in a consumer test that needs a fake host. A second fake would drift from the engine.
 
@@ -117,17 +119,23 @@ host-engine is a generic Python library that makes a Linux host match a manifest
 - Run the checks in a workflow on `pull_request` and on `push` to branches.
 - In a workflow with a `paths` filter, include each local action and each reusable workflow that the workflow uses. A change to one of them then starts the workflow.
 - Start each GitHub step name with a verb, such as `Install Dependencies` or `Run Tests`.
-- Run the release in a separate workflow. For now, only `workflow_dispatch` with a tag starts it. Its tag trigger is a comment in the file.
+- Run the release in a separate workflow.
 - Check out release jobs with `fetch-depth: 0`, so that the ancestry check sees the default branch.
 
 ## Docs
 
 - Keep each doc concise and plain. Each sentence must carry information.
-- Write only standing rules in `AGENTS.md`. A standing rule changes how an agent does later, unrelated tasks.
+- Write only general rules in `AGENTS.md`. A general rule changes how an agent does later, unrelated tasks.
 - Record a fact about one place or one failure at its source: a code comment, a test, a commit body, an ADR or an issue.
 - Generate a reference for options, commands and an API from the code. Write Markdown by hand only for content that no declaration holds. A hand-copied table goes stale.
 - Give the reason of a rule in the same list item, when an agent cannot derive it. The reason decides the cases that the rule does not name.
-- Write English docs in US English, to the [ASD-STE100](https://www.asd-ste100.org/) writing rules:
+- Start a section of rules with a lead paragraph only when its rules share one reason or one principle. State it in one to three descriptions.
+- Write no instruction in a lead. Write each rule as a list item, one rule for each item.
+- A lead must decide a case that no item names. Delete a lead for which you can name no such case.
+- State only what a reader can check in the code, a test, a measurement or a source. Describe a planned feature as planned.
+- Leave out praise words, such as `powerful` or `seamless`. Use `all`, `each` and `never` in a claim only when the code enforces it.
+- Use the word that a developer with English as a second language knows. Explain a term of the project once, at its first use.
+- Write English docs in US English. Follow these rules of [ASD-STE100](https://www.asd-ste100.org/), but not its dictionary:
   - Give one instruction in each sentence.
   - Write instructions in the imperative and in the active voice.
   - Use one word for one meaning, and one meaning for one word.
