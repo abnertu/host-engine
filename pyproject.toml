@@ -59,6 +59,9 @@ ignore = ["E501"]
 [tool.ruff.lint.per-file-ignores]
 # Test names state the behavior they guard.
 "tests/**" = ["D"]
+# The public names of the package describe the resources; the methods of an
+# adapter have a docstring only where the name does not say it.
+"src/host_engine/resources/**" = ["D"]
 # The README example stays as short as the README shows it.
 "docs/assets/demo/motd.py" = ["D"]
 

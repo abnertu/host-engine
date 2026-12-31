@@ -129,6 +129,24 @@
                 touch "$out"
               '';
         }
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          # The interruption tests repeat a deployment for each point where it can stop.
+          # Together they call fsync about 100,000 times. On a busy disk that takes 20
+          # minutes, so their temporary roots stay in memory. The package build does not
+          # run them, because each consumer builds the package.
+          resources-tests =
+            pkgs.runCommand "host-engine-resources-tests"
+              {
+                nativeBuildInputs = [ python ];
+              }
+              ''
+                export TMPDIR=/dev/shm
+                for test in ${./tests/resources}/test_*.py; do
+                  python "$test"
+                done
+                touch "$out"
+              '';
+        }
       );
 
       devShells = forAllSystems (
