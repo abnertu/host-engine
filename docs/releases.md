@@ -1,8 +1,8 @@
 # Releases
 
-host-engine makes no release for now. Each consumer locks a commit of `main`. The procedure stays for a later release.
+Versions, the changelog and tags go on, but nothing is published for now. Each consumer locks a commit of `main`.
 
-`pyproject.toml` holds the only version literal.
+`pyproject.toml` holds the only version literal. The version rises when a plan is complete or a change is breaking.
 
 1. Run `just release X.Y.Z`. It sets the version, prepends the git-cliff notes, commits and tags locally.
 2. Push the release commit and its tag together:
@@ -11,7 +11,13 @@ host-engine makes no release for now. Each consumer locks a commit of `main`. Th
    git push --atomic origin main vX.Y.Z
    ```
 
-Never move a pushed tag.
+3. When the user asks for a release, start the release workflow for the tag:
+
+   ```bash
+   gh workflow run publish-release.yml -f tag=vX.Y.Z
+   ```
+
+A pushed tag starts no workflow. Never move a pushed tag.
 
 ## Validation gate
 
@@ -20,6 +26,6 @@ Missing validation times out after 40 minutes.
 Failed validation blocks publication.
 The gate also requires successful execution of the flake-check step.
 Rerun failed validation before retrying publication.
-Use the release workflow's `workflow_dispatch` input to retry an existing tag without moving it.
+To retry a tag, start the release workflow for it again.
 Dispatch uses the selected workflow revision's tooling and validates the requested tag's commit.
 Tags before the workflow rename retain the historical `check.yml` job and step contract.

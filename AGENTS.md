@@ -48,8 +48,9 @@ host-engine is a generic Python and Nix library that makes a host match a declar
 
 ## Releases
 
-- Make no release and no tag for now. Each consumer locks a commit of `main`.
-- Keep the version in `pyproject.toml`. A new version without a tag names a release that does not exist.
+- Raise the version when a plan is complete or a change is breaking. Then write the changelog and tag the commit, as [docs/releases.md](docs/releases.md) describes.
+- A pushed tag publishes nothing for now. Each consumer locks a commit of `main`.
+- Start `publish-release.yml` by hand only when the user asks for a release.
 - Never move a pushed tag. A lock file of a consumer can still name it.
 
 ## Tests
@@ -103,7 +104,7 @@ host-engine is a generic Python and Nix library that makes a host match a declar
 - Run the checks in a workflow on `pull_request` and on `push` to branches.
 - In a workflow with a `paths` filter, include each local action and each reusable workflow that the workflow uses. A change to one of them then starts the workflow.
 - Start each GitHub step name with a verb, such as `Install Dependencies` or `Run Tests`.
-- Run the release in a separate workflow on `push` of tags that match `v*`. GitHub tag filters are globs, such as `[0-9]+.[0-9]+.[0-9]+` and `[0-9]+.[0-9]+.[0-9]+-*`.
+- Run the release in a separate workflow. For now, only `workflow_dispatch` with a tag starts it. Its tag trigger is a comment in the file.
 - Check out release jobs with `fetch-depth: 0`, so that the ancestry check sees the default branch.
 
 ## Docs

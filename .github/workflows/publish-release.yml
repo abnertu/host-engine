@@ -1,8 +1,10 @@
 name: Publish Release
 
 on:
-  push:
-    tags: ["v*"]
+  # No published release for now: a pushed tag starts nothing. Restore these lines to publish on a tag.
+  # push:
+  #   tags: ["v*"]
+  # Start it for a tag: gh workflow run publish-release.yml -f tag=vX.Y.Z
   workflow_dispatch:
     inputs:
       tag:
