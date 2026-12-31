@@ -2,19 +2,21 @@
 line.
 
 The functions return text, and the caller prints it. The module needs only the
-standard library. `STYLES` holds the style of each change kind.
+standard library, but `color_depth` loads `rich` for a terminal. `STYLES` holds the style of each change kind.
 """
 
 from __future__ import annotations
 
 import os
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 from typing import IO
 
 __all__ = [
     "RESET",
     "STYLES",
+    "ColorDepth",
     "Style",
+    "color_depth",
     "converged_line",
     "decorated",
     "plan_line",
@@ -71,6 +73,37 @@ def decorated(stream: IO[str], *, verbose: bool = False) -> bool:
         and "NO_COLOR" not in os.environ
         and not os.environ.get("CI")
     )
+
+
+class ColorDepth(IntEnum):
+    """The number of colors that a stream shows. The values compare as numbers."""
+
+    NONE = 0
+    BASIC = 16
+    EXTENDED = 256
+    TRUECOLOR = 1 << 24
+
+
+def color_depth(stream: IO[str], *, verbose: bool = False) -> ColorDepth:
+    """Return how many colors `stream` shows.
+
+    The answer is `NONE` where `decorated` returns False. For a terminal,
+    `rich` reads `COLORTERM` and `TERM`, and `Progress` draws with the same
+    answer.
+    """
+    if not decorated(stream, verbose=verbose):
+        return ColorDepth.NONE
+
+    from rich.console import Console
+
+    system = Console(file=stream, force_terminal=True).color_system
+    depths = {
+        "standard": ColorDepth.BASIC,
+        "256": ColorDepth.EXTENDED,
+        "truecolor": ColorDepth.TRUECOLOR,
+    }
+
+    return depths.get(system or "", ColorDepth.NONE)
 
 
 def styled(text: str, style: str, *, color: bool) -> str:

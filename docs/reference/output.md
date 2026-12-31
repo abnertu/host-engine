@@ -4,7 +4,7 @@
 
 Format the output of an adapter: the color decision, the palette and each line.
 
-The functions return text, and the caller prints it. The module needs only the standard library. `STYLES` holds the style of each change kind.
+The functions return text, and the caller prints it. The module needs only the standard library, but `color_depth` loads `rich` for a terminal. `STYLES` holds the style of each change kind.
 
 Import from `host_engine.output`. [All public names](api.md).
 
@@ -26,6 +26,18 @@ STYLES: dict[str, Style] = {
 RESET: str = "\u001b[0m"
 ```
 
+## `ColorDepth`
+
+```python
+class ColorDepth(IntEnum):
+    NONE = 0
+    BASIC = 16
+    EXTENDED = 256
+    TRUECOLOR = 16777216
+```
+
+The number of colors that a stream shows. The values compare as numbers.
+
 ## `Style`
 
 ```python
@@ -44,6 +56,16 @@ class Style(StrEnum):
 The meaning of a style, with its SGR parameters.
 
 It uses only base colors, bold and dim, so the theme of the terminal decides the shade. A style never replaces a word or a marker.
+
+## `color_depth`
+
+```python
+def color_depth(stream: IO[str], *, verbose: bool = False) -> ColorDepth
+```
+
+Return how many colors `stream` shows.
+
+The answer is `NONE` where `decorated` returns False. For a terminal, `rich` reads `COLORTERM` and `TERM`, and `Progress` draws with the same answer.
 
 ## `converged_line`
 

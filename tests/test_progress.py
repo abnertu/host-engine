@@ -11,11 +11,41 @@ import time
 import unittest
 from pathlib import Path
 
-from host_engine import Progress
+from host_engine import Look, Progress
 
 ROOT = Path(__file__).parent
 # Builders run many derivations at once; Python's start alone can take seconds.
 PTY_DEADLINE = 30
+FRAMES = "▙▛▜▟"
+LOOK = f"Look(tuple({FRAMES!r}), '#E0A033')"
+ESCAPE = re.compile(r"\x1b\[([0-9;?]*)([A-Za-z])")
+
+
+def screen(output):
+    """The lines that a terminal shows after `output`, without styles.
+
+    It knows the codes that the display uses: cursor up and erase line.
+    """
+    lines, row, column = [""], 0, 0
+    for part in re.findall(r"\x1b\[[0-9;?]*[A-Za-z]|[^\x1b]", output):
+        code = ESCAPE.fullmatch(part)
+        if code and code[2] == "A":
+            row = max(0, row - int(code[1] or 1))
+        elif code and code[2] == "K":
+            lines[row] = ""
+        elif code:
+            continue
+        elif part == "\r":
+            column = 0
+        elif part == "\n":
+            row += 1
+            lines += [""] * (row + 1 - len(lines))
+        else:
+            line = lines[row].ljust(column)
+            lines[row] = line[:column] + part + line[column + 1 :]
+            column += 1
+
+    return [line.rstrip() for line in lines if line.strip()]
 
 
 def _pipes(process):
@@ -30,7 +60,7 @@ def script(body):
     return [
         sys.executable,
         "-c",
-        "import time\nfrom host_engine import Progress\n" + body,
+        "import time\nfrom host_engine import Look, Progress\n" + body,
     ]
 
 
@@ -42,6 +72,7 @@ class ProgressTests(unittest.TestCase):
         child_env["TERM"] = "xterm-256color"
         child_env.pop("NO_COLOR", None)
         child_env.pop("CI", None)
+        child_env.pop("COLORTERM", None)
         if env:
             child_env.update(env)
 
@@ -145,7 +176,7 @@ class ProgressTests(unittest.TestCase):
         ):
             master, process = self._pty_process(
                 script(
-                    f"with Progress('x', verbose={verbose}) as p:\n"
+                    f"with Progress('x', verbose={verbose}, look={LOOK}) as p:\n"
                     "    with p.task('plain', total=1):\n"
                     "        pass\n"
                 ),
@@ -155,6 +186,112 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertNotIn(b"\x1b[", output, environment)
             self.assertIn(b"plain", output, environment)
+            self.assertNotRegex(output.decode(), f"[{FRAMES}]")
+
+    def test_a_redirected_stream_shows_no_frame_of_a_look(self):
+        result = subprocess.run(
+            script(
+                f"with Progress('x', look={LOOK}) as p:\n"
+                "    with p.task('plain', total=1):\n"
+                "        time.sleep(0.15)\n"
+            ),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertRegex(
+            result.stderr,
+            r"\A\[start\] plain \([\d.]+s\)\n\[done\] plain \([\d.]+s\)\n\Z",
+        )
+
+    def test_a_look_draws_the_running_row_in_the_colors_of_the_terminal(self):
+        for environment, style in (
+            ({"TERM": "xterm"}, "36"),
+            ({"TERM": "xterm-256color"}, "38;5;179"),
+            ({"COLORTERM": "truecolor"}, "38;2;224;160;51"),
+        ):
+            for width in (80, 30):
+                with self.subTest(environment, width=width):
+                    master, process = self._pty_process(
+                        script(
+                            f"with Progress('x', look={LOOK}) as p:\n"
+                            "    with p.task('look', total=2) as t:\n"
+                            "        t.update(1)\n"
+                            "        time.sleep(0.45)\n"
+                        ),
+                        env=environment,
+                        width=width,
+                    )
+                    code, raw = self._wait_pty(master, process)
+                    output = raw.decode()
+                    self.assertEqual(code, 0, output)
+                    glyphs = re.findall(f"\x1b\\[{style}m([{FRAMES}])", output)
+                    self.assertGreater(len(set(glyphs)), 1, output)
+                    self.assertEqual(
+                        len(glyphs), len(re.findall(f"[{FRAMES}]", output))
+                    )
+                    if width == 80:
+                        self.assertIn(f"\x1b[{style}m━", output)
+                        self.assertIn(f"\x1b[{style}m1/2", output)
+
+    def test_a_look_refuses_a_value_that_would_break_the_row(self):
+        for frames, color in (
+            ((), "#E0A033"),
+            (("▙", ""), "#E0A033"),
+            (("▙", "▙▛"), "#E0A033"),
+            (("編",), "#E0A033"),
+            (("▙",), "amber"),
+        ):
+            with self.subTest(frames, color=color), self.assertRaises(ValueError):
+                Look(frames, color)
+
+    def test_the_linux_console_gets_ascii_rows(self):
+        """Its font has no glyph for the spinner, the bar and the end states."""
+        for look in ("None", LOOK):
+            with self.subTest(look):
+                master, process = self._pty_process(
+                    script(
+                        f"with Progress('x', look={look}) as p:\n"
+                        "    for status in ('done', 'skip', 'failed'):\n"
+                        "        for total in (None, 2):\n"
+                        "            t = p.start('console ' * 20, total)\n"
+                        "            t.update(1)\n"
+                        "            time.sleep(0.15)\n"
+                        "            t.finish(status)\n"
+                    ),
+                    env={"TERM": "linux"},
+                )
+                code, raw = self._wait_pty(master, process)
+                output = raw.decode()
+                self.assertEqual(code, 0, output)
+                self.assertEqual(re.findall(r"[^\x00-\x7f]", output), [])
+                self.assertEqual(
+                    [line[0] for line in screen(output)], list("++--!!"), output
+                )
+
+    def test_a_transient_task_follows_its_label_and_leaves_no_row(self):
+        body = (
+            "with Progress('x') as p:\n"
+            "    with p.task('first', transient=True) as t:\n"
+            "        time.sleep(0.15)\n"
+            "        t.rename('sec\\nond')\n"
+            "    p.start('kept').finish()\n"
+            "    p.start('left', transient=True)\n"
+        )
+        master, process = self._pty_process(script(body))
+        code, raw = self._wait_pty(master, process)
+        output = raw.decode()
+        self.assertEqual(code, 0, output)
+        self.assertRegex(output, r"first[\s\S]*sec ond")
+        self.assertEqual(len(screen(output)), 1, output)
+        self.assertRegex(screen(output)[0], r"^✓ kept +0\.\ds$")
+
+        result = subprocess.run(
+            script(body), capture_output=True, text=True, check=True
+        )
+        self.assertRegex(
+            result.stderr, r"\A\[start\] kept [^\n]+\n\[done\] kept [^\n]+\n\Z"
+        )
 
     def test_output_loads_no_other_module_and_an_adapter_no_rich(self):
         """A command that prints with `output` must start fast."""

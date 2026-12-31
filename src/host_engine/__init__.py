@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from .native import Native
     from .output import STYLES
     from .plan import Change, Kind, render
-    from .progress import Progress, Task
+    from .progress import Look, Progress, Task
     from .service import BaseServiceAdapter
     from .system import (
         check_discard_support,
@@ -67,6 +67,7 @@ __all__ = [
     "FakeProcess",
     "Files",
     "Kind",
+    "Look",
     "Native",
     "NotReady",
     "Progress",

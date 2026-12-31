@@ -26,6 +26,7 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 | [`FakeProcess`](testing.md#fakeprocess) | The result of a fake command: its output and its exit status. |
 | [`Files`](files.md#files) | Files below `root`, replaced atomically and with a fixed owner. |
 | [`Kind`](plan.md#kind) | A type alias. |
+| [`Look`](progress.md#look) | The look of the running row of a `Progress`. |
 | [`Native`](native.md#native) | Run commands of `/usr/bin` and capture their output. |
 | [`NotReady`](exceptions.md#notready) | The operator never completed the preparation of an optional adapter. |
 | [`Progress`](progress.md#progress) | The display of sequential or nested tasks on one stream. |
@@ -61,13 +62,15 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 
 Format the output of an adapter: the color decision, the palette and each line.
 
-The functions return text, and the caller prints it. The module needs only the standard library. `STYLES` holds the style of each change kind.
+The functions return text, and the caller prints it. The module needs only the standard library, but `color_depth` loads `rich` for a terminal. `STYLES` holds the style of each change kind.
 
 | Name | Description |
 | --- | --- |
 | [`RESET`](output.md#reset) | A constant. |
 | [`STYLES`](output.md#styles) | A constant. |
+| [`ColorDepth`](output.md#colordepth) | The number of colors that a stream shows. The values compare as numbers. |
 | [`Style`](output.md#style) | The meaning of a style, with its SGR parameters. |
+| [`color_depth`](output.md#color_depth) | Return how many colors `stream` shows. |
 | [`converged_line`](output.md#converged_line) | Return the line with the counts of the phase `label`. |
 | [`decorated`](output.md#decorated) | Return whether `stream` takes colors and a progress display. |
 | [`plan_line`](output.md#plan_line) | Return the line of a planned change: the marker `kind` and `text` in one style. |
