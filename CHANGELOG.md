@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.2 (2026-12-31)
+
+### Performance
+
+- **files**: Check a path with one lstat for each component
+
+### Documentation
+
+- **readme**: Write the example file without a pending marker
+- **demo**: Add a recorder for the README GIF
+- **readme**: Show the adapter contract in a GIF and move the API to docs/api.md
+- **readme**: Drop the recorder link and the method from the demo caption
+- Generate the API reference from the docstrings
+
 ## 0.10.1 (2026-12-07)
 
 ### Fixes
