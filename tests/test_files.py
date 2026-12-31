@@ -1,6 +1,7 @@
 """Unit tests for Files and configuration parsing helpers."""
 
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +165,70 @@ class FilesBytesAndLinksTests(unittest.TestCase):
         ):
             with self.subTest(), self.assertRaisesRegex(Conflict, "symlink in managed"):
                 call()
+
+
+class FilesPathTests(unittest.TestCase):
+    """Files.path rejects each unsafe component and accepts the rest."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / "etc").mkdir()
+        (self.root / "etc").chmod(0o755)
+        self.files = Files(self.root, (os.getuid(), os.getgid()))
+
+    def test_traversal_raises(self):
+        for name in ("/etc/../demo.conf", "/..", "/etc/.."):
+            with (
+                self.subTest(name=name),
+                self.assertRaisesRegex(
+                    Conflict, f"^invalid private system path: {re.escape(name)}$"
+                ),
+            ):
+                self.files.path(name)
+
+    def test_symlink_leaf_raises_by_default(self):
+        (self.root / "etc/link").symlink_to("/missing")
+        with self.assertRaisesRegex(
+            Conflict, "^symlink in managed system path: /etc/link$"
+        ):
+            self.files.path("/etc/link")
+
+    def test_file_as_ancestor_raises(self):
+        (self.root / "etc/file").write_text("x")
+        with self.assertRaisesRegex(
+            Conflict, "^non-directory in managed system path: /etc/file$"
+        ):
+            self.files.path("/etc/file/sub/demo.conf")
+
+    def test_ancestor_of_another_owner_raises(self):
+        files = Files(self.root, (os.getuid() + 1, os.getgid()))
+        with self.assertRaisesRegex(
+            Conflict,
+            "^unsafe ownership or permissions in system path: "
+            rf"/etc \(owner {os.getuid()}, mode 0755\)$",
+        ):
+            files.path("/etc/demo.conf")
+
+    def test_ancestor_writable_by_group_or_others_raises(self):
+        for mode in (0o775, 0o757):
+            (self.root / "etc").chmod(mode)
+            with (
+                self.subTest(mode=oct(mode)),
+                self.assertRaisesRegex(
+                    Conflict, rf"/etc \(owner \d+, mode 0{mode:o}\)$"
+                ),
+            ):
+                self.files.path("/etc/sub/demo.conf")
+
+    def test_root_itself_is_not_checked(self):
+        self.root.chmod(0o777)
+        self.assertEqual(self.files.path("/etc"), self.root / "etc")
+
+    def test_component_that_cannot_be_inspected_is_not_missing(self):
+        with self.assertRaises(OSError):
+            self.files.path(f"/etc/{'x' * 256}/demo.conf")
 
 
 class FilesDiagnosticsTests(unittest.TestCase):
