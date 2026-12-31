@@ -1,5 +1,5 @@
 {
-  description = "Library that makes a host match a declaration that Nix evaluated";
+  description = "Typed Python library that makes a Linux host match a JSON manifest. It lists each change first, and can undo what you remove from the manifest.";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";

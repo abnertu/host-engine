@@ -1,6 +1,6 @@
 # host-engine
 
-Typed Python library that makes a Linux host match a manifest that Nix evaluated.
+Typed Python library that makes a Linux host match a JSON manifest. It lists each change first, and can undo what you remove from the manifest.
 
 [![Validate](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fhost-engine%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
 
@@ -14,7 +14,7 @@ The recording shows the example below.
 - `plan` lists each change before `converge` makes it.
 - A conflict stops the adapter. Its message names the path, the unit, the command or the key.
 - File writes are atomic and refuse symlinks. Diagnostics hide each secret that the adapter names.
-- `host_engine.resources` converges files, units, routes and prepared assets. Its receipts let it withdraw what the declaration no longer holds.
+- `host_engine.resources` manages files, units, routes and prepared assets. It records each change in a receipt, and it removes what the declaration no longer holds.
 - The adapter owns all policy, such as each path that holds its state.
 
 ## Install
