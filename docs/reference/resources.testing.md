@@ -24,11 +24,17 @@ A test can read and set these attributes:
 - `loaded`: the unit files that systemd knows.
 - `starts`: how many times each unit started.
 - `absent`: the units that systemd does not find.
+- `broken`: the units that do not become active.
+- `accepting`: the sockets with `Accept=yes`.
+- `triggers`: the services that each socket starts.
 - `serve`: the target of each Tailscale Serve port.
 - `other_serve`: other parts of the Serve status, such as a route of a service.
 - `tailscale_down`: whether Tailscale fails.
 - `silent`: the addresses that do not answer curl.
 - `owners`: the pacman package that owns each path.
+- `versions`: the version of each package. The default is 1.0.
+- `missing`: the packages that are not installed.
+- `virtual`: the packages that another package provides.
 
 It inherits the members of [`FakeNative`](testing.md#fakenative).
 
@@ -66,6 +72,22 @@ def systemctl(self, *args: str) -> tuple[int, str]
 
 Act as `systemctl`. Return the exit status and the output.
 
+### `Host.refuses_restart`
+
+```python
+def refuses_restart(self, name: str) -> bool
+```
+
+Return whether systemd refuses to restart `name`: a socket with `Accept=no` whose service runs.
+
+### `Host.start`
+
+```python
+def start(self, name: str) -> None
+```
+
+Start a unit. If it is in `broken`, start the units that its `OnFailure=` names.
+
 ### `Host.query`
 
 ```python
@@ -93,10 +115,10 @@ Act as curl. Return 22 for an address in `silent`, or else 0.
 ### `Host.pacman`
 
 ```python
-def pacman(self, query: str, name: str) -> tuple[int, str]
+def pacman(self, query: str, *args: str) -> tuple[int, str]
 ```
 
-Act as `pacman` for one query. Each package has the version 1.0.
+Act as `pacman` for one query: `-Qqo`, `-T` or `-Q`.
 
 ## `Machine`
 

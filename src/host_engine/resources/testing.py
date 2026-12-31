@@ -31,12 +31,18 @@ class Host(FakeNative):
     - `loaded`: the unit files that systemd knows.
     - `starts`: how many times each unit started.
     - `absent`: the units that systemd does not find.
+    - `broken`: the units that do not become active.
+    - `accepting`: the sockets with `Accept=yes`.
+    - `triggers`: the services that each socket starts.
     - `serve`: the target of each Tailscale Serve port.
     - `other_serve`: other parts of the Serve status, such as a route of a
       service.
     - `tailscale_down`: whether Tailscale fails.
     - `silent`: the addresses that do not answer curl.
     - `owners`: the pacman package that owns each path.
+    - `versions`: the version of each package. The default is 1.0.
+    - `missing`: the packages that are not installed.
+    - `virtual`: the packages that another package provides.
     """
 
     def __init__(self, root: Path, reads: dict[str, list[str]]):
@@ -50,12 +56,18 @@ class Host(FakeNative):
         # How often each unit started. systemd gives each start a new invocation.
         self.starts: collections.Counter[str] = collections.Counter()
         self.absent: set[str] = set()
+        self.broken: set[str] = set()
+        self.accepting: set[str] = set()
+        self.triggers: dict[str, list[str]] = {}
         self.serve: dict[int, str] = {}
         # Parts of the Serve status beside the routes of this node.
         self.other_serve: dict[str, object] = {}
         self.tailscale_down = False
         self.silent: set[str] = set()
         self.owners: dict[str, str] = {}
+        self.versions: dict[str, str] = {}
+        self.missing: set[str] = set()
+        self.virtual: set[str] = set()
 
     def text(self, name: str) -> str | None:
         """Return the text of the host path `name`, or None if it does not
@@ -88,7 +100,9 @@ class Host(FakeNative):
         verb, *units = [a for a in args if not a.startswith("--")]
         if verb == "daemon-reload":
             directory = self.root / "etc/systemd/system"
-            self.loaded = {p.name: p.read_text() for p in directory.glob("*.service")}
+            self.loaded = {
+                p.name: p.read_text() for p in directory.glob("*.*") if p.is_file()
+            }
 
             return 0, ""
 
@@ -104,13 +118,38 @@ class Host(FakeNative):
                 self.running.pop(name, None)
         elif verb == "stop":
             self.running.pop(name, None)
+        elif verb == "restart" and self.refuses_restart(name):
+            return 1, ""
         elif verb == "restart" or (verb == "start" and name not in self.running):
-            self.running[name] = [self.loaded.get(name), *self.files(name)]
-            self.starts[name] += 1
+            self.start(name)
         elif verb == "reload":
             self.running[name][1:] = self.files(name)
 
         return 0, ""
+
+    def refuses_restart(self, name: str) -> bool:
+        """Return whether systemd refuses to restart `name`: a socket with
+        `Accept=no` whose service runs.
+        """
+        return name not in self.accepting and any(
+            unit in self.running for unit in self.triggers.get(name, [])
+        )
+
+    def start(self, name: str) -> None:
+        """Start a unit. If it is in `broken`, start the units that its
+        `OnFailure=` names.
+        """
+        self.starts[name] += 1
+        text = self.loaded.get(name)
+        if name not in self.broken:
+            self.running[name] = [text, *self.files(name)]
+            return
+
+        self.running.pop(name, None)
+        for line in (text or "").splitlines():
+            if line.startswith("OnFailure="):
+                for unit in line.removeprefix("OnFailure=").split():
+                    self.systemctl("start", unit)
 
     def query(self, verb: str, name: str) -> tuple[int, str]:
         """Answer the `systemctl` verbs `show`, `is-enabled` and `is-active`
@@ -128,6 +167,8 @@ class Host(FakeNative):
             f"ActiveState={'active' if active else 'inactive'}\n"
             f"UnitFileState={'enabled' if enabled else 'disabled'}\n"
             f"InvocationID={self.starts[name]}\n"
+            f"Accept={'yes' if name in self.accepting else 'no'}\n"
+            f"Triggers={' '.join(self.triggers.get(name, []))}\n"
         )
 
     def tailscale(self, _serve: str, *args: str) -> tuple[int, str]:
@@ -158,13 +199,21 @@ class Host(FakeNative):
         """Act as curl. Return 22 for an address in `silent`, or else 0."""
         return (22 if args[-1] in self.silent else 0), ""
 
-    def pacman(self, query: str, name: str) -> tuple[int, str]:
-        """Act as `pacman` for one query. Each package has the version 1.0."""
-        owner = self.owners.get(name)
+    def pacman(self, query: str, *args: str) -> tuple[int, str]:
+        """Act as `pacman` for one query: `-Qqo`, `-T` or `-Q`."""
+        name = args[-1]
         if query == "-Qqo":
+            owner = self.owners.get(name)
+
             return (0, owner) if owner else (1, "")
 
-        return 0, f"{name} 1.0"
+        if query == "-T":
+            return (127, name) if name in self.missing else (0, "")
+
+        if name in self.missing | self.virtual:
+            return 1, ""
+
+        return 0, f"{name} {self.versions.get(name, '1.0')}"
 
 
 class Machine:
