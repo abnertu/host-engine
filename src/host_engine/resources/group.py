@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import sys
 import time
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Any, cast
 
 from host_engine import (
@@ -13,9 +16,10 @@ from host_engine import (
     Files,
     Native,
     NotReady,
+    run_adapter_cli,
+    validate,
 )
 from host_engine.resources.assets import AssetChecks
-from host_engine.resources.receipts import STATE
 from host_engine.resources.routes import Routes
 from host_engine.resources.schema import Check, Group, GroupRequest
 from host_engine.resources.store import reload_action, restart_action
@@ -30,7 +34,9 @@ CHECK_TIMEOUT = 10
 
 class GroupAdapter(Routes, AssetChecks[Group]):
     # The path of a group file is reserved, so no declaration can adopt it.
-    unmanaged_hint = "move it away, then deploy again"
+    @property
+    def unmanaged_hint(self) -> str:
+        return "move it away, then deploy again"
 
     def __init__(
         self,
@@ -63,7 +69,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         elif key in self.state_records:
             self.drop_state(key)
         else:
-            raise Conflict(f"Forma has no record {record}")
+            raise Conflict(f"{self.owner.name} has no record {record}")
 
         self.result(
             "-", "forgot", f" {record}; the native state stays as it is, unmanaged"
@@ -77,7 +83,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         """Whether the group can converge, or has nothing to prepare.
 
         Return False while preparation never completed. Raise `Conflict` at
-        wrong assets and at native state that is not Forma's.
+        wrong assets and at native state that is not the owner's.
         """
         assets = self.desired["assets"]
         if assets is not None:
@@ -164,7 +170,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
             for name in core.intersection(names):
                 # Core has no marker prefix. The text can name units to start.
                 text = self.files.read(self.marker(action(name)))
-                self.files.write(f"{STATE}/{action(name)}.pending", text)
+                self.files.write(f"{self.owner.state}/{action(name)}.pending", text)
                 self.record_applied(withdrawn_entry(name))
 
     def converge(self) -> None:
@@ -228,3 +234,22 @@ class GroupAdapter(Routes, AssetChecks[Group]):
             + self.plan_withdrawn_units(frozenset(self.desired["coreUnits"]))
             + self.plan_routes()
         )
+
+
+def manifest_label() -> str:
+    """The name of the group in messages, from the manifest argument."""
+    try:
+        return str(json.loads(Path(sys.argv[1]).read_text())["label"])
+    except (IndexError, OSError, ValueError, KeyError, TypeError):
+        return "Group"
+
+
+def run_group(adapter: type[GroupAdapter]) -> int:
+    """Run one phase of a group from the command line; return its exit status."""
+    return run_adapter_cli(
+        lambda desired, context: adapter(
+            validate(GroupRequest, desired, "group manifest"), context=context
+        ),
+        manifest_label(),
+        allow_skip=True,
+    )

@@ -11,8 +11,6 @@ from host_engine import AdapterContext, Conflict, FakeNative, FakeProcess, Files
 from host_engine.resources.assets import fingerprint
 from host_engine.resources.group import GroupAdapter
 
-STATE = "var/lib/nix-config/arch"
-
 
 class Host(FakeNative):
     """Units load files as systemd does: a unit file at `daemon-reload`, and
@@ -130,9 +128,19 @@ class Host(FakeNative):
 
 
 class Machine:
-    """A temporary host with the prepared assets of `manifest`."""
+    """A temporary host with the prepared assets of `manifest`.
 
-    def __init__(self, root: Path, manifest: dict, reads: dict[str, list[str]]):
+    `kind` is the adapter class of the consumer, with its owner.
+    """
+
+    def __init__(
+        self,
+        kind: type[GroupAdapter],
+        root: Path,
+        manifest: dict,
+        reads: dict[str, list[str]],
+    ):
+        self.kind = kind
         self.root = root
         (root / "etc").mkdir()
         (root / "etc/group").write_text(f"root:x:{os.getgid()}:\n")
@@ -159,7 +167,7 @@ class Machine:
 
     def adapter(self, manifest):
         files = Files(self.root, (os.getuid(), os.getgid()))
-        return GroupAdapter(copy.deepcopy(manifest), files, self.host, self.context)
+        return self.kind(copy.deepcopy(manifest), files, self.host, self.context)
 
     def deploy(self, manifest):
         """The phases of one deployment; False when the group is not ready."""
@@ -177,8 +185,9 @@ class Machine:
         self.adapter(manifest).purge()
 
     def native_state(self):
-        """What the host runs and holds, without the records of Forma."""
+        """What the host runs and holds, without the records of the owner."""
         etc = self.root / "etc"
+        state = self.root / self.kind.owner.state.lstrip("/")
 
         return {
             "files": {
@@ -190,5 +199,5 @@ class Machine:
             "loaded": dict(self.host.loaded),
             "enabled": set(self.host.enabled),
             "serve": dict(self.host.serve),
-            "pending": sorted(p.name for p in (self.root / STATE).glob("*.pending")),
+            "pending": sorted(p.name for p in state.glob("*.pending")),
         }

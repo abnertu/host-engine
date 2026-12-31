@@ -2,22 +2,37 @@
 """The rules of a resource group on a temporary root with a fake host."""
 
 import contextlib
+import dataclasses
 import hashlib
 import io
+import json
 import os
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from host_engine import AdapterContext, Conflict
+from host_engine.resources import GroupAdapter, Owner, run_group
 from host_engine.resources.testing import Machine
 
-STATE = "var/lib/nix-config/arch"
+OWNER = Owner(
+    state="/var/lib/demo-state",
+    name="Demo",
+    forget="demo forget",
+    marker="demo-mark",
+    session_units=frozenset({"session.service"}),
+)
+STATE = OWNER.state.lstrip("/")
 UNIT = "systemd/system/demo.service"
 TARGET = "http://127.0.0.1:8081"
 DEFAULT = "package default\n"
+
+
+class DemoGroup(GroupAdapter):
+    owner = OWNER
 
 
 def sha256(text):
@@ -123,6 +138,55 @@ def undeclared():
     }
 
 
+class OwnerTests(unittest.TestCase):
+    def test_value_that_would_misplace_or_misjudge_state_is_refused(self):
+        for field, value in (
+            ("state", "var/lib/demo-state"),
+            ("state", "/demo-state"),
+            ("state", "/var/../demo-state"),
+            ("name", ""),
+            ("forget", ""),
+            # An empty marker is in each name, so no original would be saved.
+            ("marker", ""),
+            # `in` finds a part of a name in a string.
+            ("session_units", "session.service"),
+        ):
+            with (
+                self.subTest(field=field, value=value),
+                self.assertRaisesRegex(Conflict, field),
+            ):
+                dataclasses.replace(OWNER, **{field: value})
+
+    def test_class_without_an_owner_stops_at_construction(self):
+        with self.assertRaisesRegex(Conflict, "GroupAdapter sets no owner"):
+            GroupAdapter(undeclared())
+
+
+class RunGroupTests(unittest.TestCase):
+    def test_exit_status_tells_unprepared_from_done(self):
+        class Unprepared(DemoGroup):
+            def preflight(self):
+                return False
+
+            def plan(self):
+                return []
+
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "manifest.json"
+            manifest.write_text(json.dumps(undeclared()))
+            for phase, status in (("preflight", 20), ("plan", 0)):
+                output = io.StringIO()
+                with (
+                    self.subTest(phase=phase),
+                    patch("host_engine.cli.os.geteuid", return_value=0),
+                    patch.object(sys, "argv", ["group.py", str(manifest), phase]),
+                    contextlib.redirect_stdout(output),
+                ):
+                    self.assertEqual(run_group(Unprepared), status)
+
+        self.assertEqual(output.getvalue(), "Demo plan: 0 changes.\n")
+
+
 class Stop(BaseException):
     """The process ended here."""
 
@@ -137,7 +201,12 @@ class Harness(unittest.TestCase):
 
     def new_machine(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # A fixed state directory would write there, whatever the owner says.
+        self.addCleanup(
+            lambda: self.assertFalse((root / "var/lib/nix-config").exists())
+        )
         machine = Machine(
+            DemoGroup,
             root,
             group(),
             {
@@ -335,13 +404,84 @@ class GroupTests(Harness):
                 main = self.path("etc/proxy/main")
                 main.unlink() if text is None else main.write_text(text)
                 if not accepted:
-                    self.assert_stops(group(), "/etc/proxy/main exists.*move it away")
+                    self.assert_stops(
+                        group(),
+                        "/etc/proxy/main exists.*Demo does not manage it; move it away",
+                    )
                     continue
 
                 self.machine.deploy(group())
                 self.assertEqual(main.read_text(), "main\n")
+                if text == DEFAULT:
+                    self.assert_recorded_original(main.name)
+
                 self.machine.deploy(undeclared())
                 self.assertEqual(main.read_text() if main.exists() else None, text)
+
+    def assert_recorded_original(self, name):
+        """The records are where a deployed host has them, as literal paths."""
+        original = f"/var/lib/demo-state/adopted/{sha256(f'/etc/proxy/{name}')}.json"
+        receipt = json.loads(
+            self.path("var/lib/demo-state/receipts/group-demo.json").read_text()
+        )
+        self.assertEqual(receipt["records"][f"file:proxy/{name}"]["original"], original)
+        self.assertTrue(self.path(original.lstrip("/")).is_file())
+        intent = "var/lib/demo-state/receipts/group-demo.intent"
+        self.path(intent).write_text("{")
+        self.assert_stops(group(), f"/{intent} is corrupt")
+        self.path(intent).unlink()
+
+    def test_names_of_the_owner_decide_what_a_withdrawal_leaves(self):
+        """A marked file goes away, and a session unit waits for the operator."""
+        marked, session = "demo-mark.conf", "session.service"
+        self.path(f"etc/{marked}").write_text("earlier\n")
+        for name in (session, "proxy.service", "cache.service"):
+            self.host.enabled.add(name)
+            self.host.systemctl("start", name)
+
+        declared = {
+            **undeclared(),
+            "etc": [{**entry(marked, "new\n"), "adopt": True}],
+            "units": [
+                unit(session, triggers="1"),
+                unit("proxy.service", triggers="1"),
+                unit("cache.service", reloads="1"),
+                unit("new.service"),
+            ],
+        }
+
+        def plan(manifest):
+            changes = self.machine.adapter(manifest).plan()
+            return [f"{change.kind} {change.text}" for change in changes]
+
+        self.assertIn(f"~ /etc/{marked} (adopt as Demo's)", plan(declared))
+        self.machine.deploy(declared)
+        self.host.calls.clear()
+        withdrawal = plan(undeclared())
+        self.assertIn(
+            f"- {session} keeps its withdrawn configuration until its next restart",
+            withdrawal,
+        )
+        for change in (
+            "restart proxy.service",
+            "reload cache.service",
+            "disable new.service",
+        ):
+            self.assertIn(f"~ {change}, as before Demo", withdrawal)
+
+        self.machine.deploy(undeclared())
+        self.assertCountEqual(
+            self.restarts(),
+            [("restart", "proxy.service"), ("reload", "cache.service")],
+        )
+        for result in (
+            "restarted proxy.service",
+            "reloaded cache.service",
+            "disabled new.service",
+        ):
+            self.assertIn(f"{result}, as before Demo", self.output.getvalue())
+
+        self.assertFalse(self.path(f"etc/{marked}").exists())
 
     def test_package_file_that_changed_after_preflight_stops_the_run(self):
         adapter = self.machine.adapter(group())
@@ -391,11 +531,15 @@ class GroupTests(Harness):
         self.machine.deploy(group())
         self.path("etc/proxy/site").write_text("edited\n")
         record = "demo:file:proxy/site"
-        self.assert_stops(undeclared(), f"forma forget {record}")
-        with self.assertRaisesRegex(Conflict, f"forma forget {record}"):
+        self.assert_stops(undeclared(), f"since Demo wrote it.*demo forget {record}")
+        with self.assertRaisesRegex(Conflict, f"demo forget {record}"):
             self.machine.adapter(group()).purge_check()
 
-        self.machine.adapter({**undeclared(), "forget": record}).forget()
+        forget = self.machine.adapter({**undeclared(), "forget": record})
+        forget.forget()
+        with self.assertRaisesRegex(Conflict, f"Demo has no record {record}"):
+            forget.forget()
+
         self.machine.deploy(undeclared())
         self.assertEqual(self.path("etc/proxy/site").read_text(), "edited\n")
         self.assertFalse(self.path("etc/demo/config").exists())
@@ -403,7 +547,7 @@ class GroupTests(Harness):
     def test_unreadable_serve_status_keeps_the_route_and_its_record(self):
         self.machine.deploy(group())
         self.host.tailscale_down = True
-        self.assert_stops(undeclared(), "forma forget demo:serve:443")
+        self.assert_stops(undeclared(), "demo forget demo:serve:443")
         self.host.tailscale_down = False
         self.machine.deploy(undeclared())
         self.assertEqual(self.host.serve, {})

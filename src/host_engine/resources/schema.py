@@ -74,7 +74,7 @@ class StampedFile(TypedDict):
 
 
 class Assets(TypedDict):
-    """What an operator prepares and Forma only verifies."""
+    """What an operator prepares and the owner only verifies."""
 
     selector: Selector
     files: list[AssetFile]

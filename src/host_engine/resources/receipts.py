@@ -1,25 +1,64 @@
-"""A receipt: what Forma wrote, and the originals it replaced.
+"""A receipt: what the owner wrote, and the originals it replaced.
 
-The receipt is the only proof that Forma owns a native resource. Each change
-writes an intent first, then the change, then the receipt, then clears the
-intent, so an interrupted run can complete its record.
+The receipt is the only proof that a native resource belongs to the owner. Each
+change writes an intent first, then the change, then the receipt, then clears
+the intent, so an interrupted run can complete its record.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any, Literal, NotRequired, TypedDict, cast
 
 from host_engine import Conflict, Files
 
-STATE = "/var/lib/nix-config/arch"
-ADOPTED = f"{STATE}/adopted"
 VERSION = 1
 
 
+@dataclass(frozen=True)
+class Owner:
+    """The project that owns the records, with the names that it gives them.
+
+    Each owner has one state directory, and its adapters share it. No field has
+    a default: a default would write state at a place that the project does not
+    know.
+    """
+
+    # The host directory of the receipts, intents, markers and originals.
+    state: str
+    # The name in messages, such as `as before NAME`.
+    name: str
+    # The command that drops a record: `FORGET RECORD`.
+    forget: str
+    # A file with this text in its name is the owner's, also without a record.
+    marker: str
+    # Units that carry the deploying session; purge stops them last.
+    session_units: frozenset[str]
+
+    def __post_init__(self) -> None:
+        """Raise `Conflict` at a value that would misplace or misjudge state."""
+        parts = PurePosixPath(self.state).parts
+        # The root and at least two directories: `/var` alone is no one's.
+        if parts[:1] != ("/",) or len(parts) < 3 or ".." in parts:
+            raise Conflict(
+                f"Owner.state must be an absolute path of 2 or more parts: {self.state!r}"
+            )
+
+        # An empty marker is in each file name, so no original would be saved.
+        for field in ("name", "forget", "marker"):
+            if not getattr(self, field):
+                raise Conflict(f"Owner.{field} must not be empty")
+
+        # In a string, `in` also finds a part of a unit name.
+        if not isinstance(cast(object, self.session_units), frozenset):
+            raise Conflict("Owner.session_units must be a frozenset")
+
+
 class FileRecord(TypedDict):
-    """A file that Forma wrote, with the state it left."""
+    """A file that the owner wrote, with the state it left."""
 
     kind: Literal["file"]
     name: str
@@ -31,7 +70,7 @@ class FileRecord(TypedDict):
     # The unit of a unit file or drop-in, which a withdrawal reloads or stops.
     unit: str | None
     dropin: bool
-    # The adopted original to restore on withdrawal; None when Forma created it.
+    # The adopted original to restore on withdrawal; None when the owner created it.
     original: str | None
 
 
@@ -69,18 +108,13 @@ class Receipt(TypedDict):
     triggers: dict[str, str]
     # The applied reloadTriggers hash of each unit that has them.
     reloads: dict[str, str]
-    # Runtime state that Forma changed, keyed kind:name: repository, group,
+    # Runtime state that the owner changed, keyed kind:name: repository, group,
     # capability, sysctl, module and grub-password.
     state: dict[str, dict[str, Any]]
 
 
 def digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
-
-
-def original_name(path: str) -> str:
-    """The host path of the saved original of `path`."""
-    return f"{ADOPTED}/{digest(path)}.json"
 
 
 def file_key(name: str) -> str:
@@ -90,7 +124,7 @@ def file_key(name: str) -> str:
 def load_json(files: Files, name: str, what: str) -> object | None:
     """The JSON value in `name`, or None if it does not exist.
 
-    Raise `Conflict` if the file is not valid JSON: Forma never repairs it.
+    Raise `Conflict` if the file is not valid JSON: the owner never repairs it.
     """
     if not files.path(name).exists():
         return None

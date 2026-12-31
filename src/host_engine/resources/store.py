@@ -12,11 +12,12 @@ from typing import Any, Literal, cast
 from host_engine import AdapterContext, BaseAdapter, Conflict, Files, Native
 from host_engine.plan import STYLES, styled
 from host_engine.resources.receipts import (
-    STATE,
     VERSION,
     FileRecord,
     Intent,
+    Owner,
     Receipt,
+    digest,
     load_json,
     load_receipt,
     save_json,
@@ -74,10 +75,11 @@ def content_digest(content: Content) -> str:
 class Store[R: Resources](BaseAdapter[R]):
     """The records and markers of one owner.
 
-    A subclass names its receipt. The prefixes keep the markers and the
-    `forma forget` records of two owners apart.
+    A subclass names its owner and its receipt. The prefixes keep the markers
+    and the `forget` records of two receipts apart.
     """
 
+    owner: Owner
     receipt_name: str
     marker_prefix = ""
     forget_prefix = ""
@@ -89,6 +91,10 @@ class Store[R: Resources](BaseAdapter[R]):
         native: Native | None = None,
         context: AdapterContext | None = None,
     ):
+        # Before the adapter reads or writes any state.
+        if not hasattr(self, "owner"):
+            raise Conflict(f"{type(self).__name__} sets no owner")
+
         root = files.root if files else Path("/")
         super().__init__(
             desired=cast(R, desired),
@@ -120,14 +126,18 @@ class Store[R: Resources](BaseAdapter[R]):
 
     @property
     def receipt_path(self) -> str:
-        return f"{STATE}/receipts/{self.receipt_name}.json"
+        return f"{self.owner.state}/receipts/{self.receipt_name}.json"
 
     @property
     def intent_path(self) -> str:
-        return f"{STATE}/receipts/{self.receipt_name}.intent"
+        return f"{self.owner.state}/receipts/{self.receipt_name}.intent"
 
     def marker(self, action: str) -> str:
-        return f"{STATE}/{self.marker_prefix}{action}.pending"
+        return f"{self.owner.state}/{self.marker_prefix}{action}.pending"
+
+    def original_name(self, path: str) -> str:
+        """The host path of the saved original of `path`."""
+        return f"{self.owner.state}/adopted/{digest(path)}.json"
 
     def mark(self, action: str | None) -> None:
         if action and not self.pending(action):

@@ -8,7 +8,7 @@ from typing import Any, Literal, cast
 
 from host_engine import Change, Conflict
 from host_engine.resources.etc import Etc, content_text, named_units
-from host_engine.resources.receipts import STATE, load_receipt
+from host_engine.resources.receipts import load_receipt
 from host_engine.resources.schema import EtcEntry, Resources, UnitEntry
 from host_engine.resources.store import (
     invocation_action,
@@ -17,14 +17,12 @@ from host_engine.resources.store import (
     upgrade_action,
 )
 
-# Units that carry the deploying session; purge stops them last.
-NETWORK_UNITS = frozenset({"NetworkManager.service", "tailscaled.service"})
-# What a withdrawn network unit that ran before Forma does.
+# What a withdrawn session unit that ran before the owner does.
 KEEPS_CONFIGURATION = "keeps its withdrawn configuration until its next restart"
 
 
 def withdrawn_entry(name: str) -> UnitEntry:
-    """A unit that Forma no longer declares: it has no reason to restart."""
+    """A unit that the owner no longer declares: it has no reason to restart."""
     return {
         "name": name,
         "start": False,
@@ -44,7 +42,7 @@ class Units[R: Resources](Etc[R]):
         running = self.systemctl_ok("is-active", "--quiet", name)
         key = f"unit:{name}"
         if self.packaged(name) and key not in self.state_records:
-            # Record its state before Forma, which withdrawal restores.
+            # Record its state before the owner, which withdrawal restores.
             enabled = self.systemctl_ok("is-enabled", "--quiet", name)
             self.record_state(
                 key,
@@ -247,13 +245,13 @@ class Units[R: Resources](Etc[R]):
 
         for action in ("restart-", "reload-", "upgrade-", "invocation-"):
             prefix = f"{self.marker_prefix}{action}"
-            for marker in self.files.path(STATE).glob(f"{prefix}*.pending"):
+            for marker in self.files.path(self.owner.state).glob(f"{prefix}*.pending"):
                 unit = marker.name.removeprefix(prefix).removesuffix(".pending")
                 if unit not in declared:
                     marker.unlink()
 
     def settle(self, unit: UnitEntry) -> None:
-        """Record that the running `unit` has all that Forma applied."""
+        """Record that the running `unit` has all that the owner applied."""
         self.record_applied(unit)
         self.clear(invocation_action(unit["name"]))
 
@@ -485,13 +483,13 @@ class Units[R: Resources](Etc[R]):
             if (
                 unit["start"]
                 and not self.packaged(name)
-                and (name in NETWORK_UNITS) == network
+                and (name in self.owner.session_units) == network
                 and self.systemctl_ok("is-enabled", "--quiet", name)
             ):
                 self.systemd.disable(name, now=True)
 
         for key in self.state_withdrawn("unit", set(), purge=True):
-            if (self.state_records[key]["name"] in NETWORK_UNITS) == network:
+            if (self.state_records[key]["name"] in self.owner.session_units) == network:
                 self.restore_unit(key)
 
     def unit_file(self, name: str) -> EtcEntry | None:
@@ -510,7 +508,7 @@ class Units[R: Resources](Etc[R]):
         return self.unit_file(name) is None
 
     def unit_changes(self, key: str) -> list[str]:
-        """The systemctl verbs that return a packaged unit to its state before Forma."""
+        """The systemctl verbs that return a packaged unit to its state before the owner."""
         record = self.state_records[key]
         name = record["name"]
         verbs: list[str] = []
@@ -532,7 +530,7 @@ class Units[R: Resources](Etc[R]):
 
             self.actions += 1
             done = "disabled" if verb == "disable" else "stopped"
-            self.result("+", done, f" {name}, as before Forma")
+            self.result("+", done, f" {name}, as before {self.owner.name}")
 
         if not self.state_records[key]["active"]:
             # It stays stopped, also after an interrupted socket restart.
@@ -541,7 +539,7 @@ class Units[R: Resources](Etc[R]):
         self.drop_state(key)
 
     def withdraw_units(self) -> None:
-        """Return each withdrawn packaged unit to its state before Forma."""
+        """Return each withdrawn packaged unit to its state before the owner."""
         declared = {unit["name"] for unit in self.desired["units"] if unit["start"]}
         for key in self.state_withdrawn("unit", declared, purge=False):
             self.restore_unit(key)
@@ -555,13 +553,20 @@ class Units[R: Resources](Etc[R]):
         """
 
         def when(name: str) -> str:
-            return "after core converges" if name in handed else "as before Forma"
+            return (
+                "after core converges"
+                if name in handed
+                else f"as before {self.owner.name}"
+            )
 
         units = self.desired["units"]
         declared = {unit["name"] for unit in units}
         started = {unit["name"] for unit in units if unit["start"]}
         changes = [
-            Change("~", f"{verb} {self.state_records[key]['name']}, as before Forma")
+            Change(
+                "~",
+                f"{verb} {self.state_records[key]['name']}, as before {self.owner.name}",
+            )
             for key in self.state_withdrawn("unit", started, purge=False)
             for verb in self.unit_changes(key)
         ]
@@ -572,20 +577,20 @@ class Units[R: Resources](Etc[R]):
 
         return changes + [
             Change("-", f"{name} {KEEPS_CONFIGURATION}")
-            if name in NETWORK_UNITS
+            if name in self.owner.session_units
             else Change("~", f"restart {name}, {when(name)}")
             for name in self.restarts_withdrawn(declared)
         ]
 
     def ran_before(self, name: str) -> bool:
-        """Whether a withdrawn unit ran before Forma, so it stays active."""
+        """Whether a withdrawn unit ran before the owner, so it stays active."""
         # An authored unit file stops before it goes away.
         authored = any(
             record["unit"] == name and not record["dropin"]
             for record in self.records.values()
         )
 
-        # Without a record, its withdrawal is done or was never Forma's.
+        # Without a record, its withdrawal is done or was never the owner's.
         before = self.state_records.get(f"unit:{name}", {"active": True})
 
         return not authored and before["active"]
@@ -600,7 +605,7 @@ class Units[R: Resources](Etc[R]):
 
         return {
             marker.name.removeprefix(prefix).removesuffix(".pending")
-            for marker in self.files.path(STATE).glob(f"{prefix}*.pending")
+            for marker in self.files.path(self.owner.state).glob(f"{prefix}*.pending")
         }
 
     def reloads_withdrawn(self, declared: set[str]) -> list[str]:
@@ -609,7 +614,7 @@ class Units[R: Resources](Etc[R]):
         A unit that restarts needs no reload.
         """
         names = self.receipt["reloads"].keys() | self.marked_units(reload_action(""))
-        restarts = set(self.restarts_withdrawn(declared)) - NETWORK_UNITS
+        restarts = set(self.restarts_withdrawn(declared)) - self.owner.session_units
 
         return [
             name
@@ -634,12 +639,12 @@ class Units[R: Resources](Etc[R]):
     def restart_withdrawn(self, declared: set[str]) -> None:
         """Restart each withdrawn unit that keeps running, after its files went.
 
-        It then drops the configuration that Forma withdrew. The restart of a
-        network unit can end the session and with it the run, before the
+        It then drops the configuration that the owner withdrew. The restart of a
+        session unit can end the session and with it the run, before the
         optional modules and the home. So the operator restarts that one.
         """
         for name in self.restarts_withdrawn(declared):
-            if name in NETWORK_UNITS:
+            if name in self.owner.session_units:
                 self.result("-", name, f" {KEEPS_CONFIGURATION}")
                 continue
 
@@ -651,12 +656,12 @@ class Units[R: Resources](Etc[R]):
                 self.restart_and_settle(withdrawn_entry(name))
 
             self.actions += 1
-            self.result("+", "restarted", f" {name}, as before Forma")
+            self.result("+", "restarted", f" {name}, as before {self.owner.name}")
 
     def reload_withdrawn(self, declared: set[str]) -> None:
         """Reload each withdrawn unit that keeps running, after its files went.
 
-        It then drops the configuration that Forma withdrew. A unit without
+        It then drops the configuration that the owner withdrew. A unit without
         reload triggers is never reloaded.
         """
         for name in self.reloads_withdrawn(declared):
@@ -664,7 +669,7 @@ class Units[R: Resources](Etc[R]):
             self.mark(reload_action(name))
             self.systemd.reload(name)
             self.actions += 1
-            self.result("+", "reloaded", f" {name}, as before Forma")
+            self.result("+", "reloaded", f" {name}, as before {self.owner.name}")
 
         for name in set(self.receipt["reloads"]) - declared:
             self.apply("reloads", name, None)

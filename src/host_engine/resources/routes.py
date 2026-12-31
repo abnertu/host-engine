@@ -15,7 +15,7 @@ class Site(TypedDict):
 
 
 class ServeStatus(TypedDict, total=False):
-    """The fields that Forma reads; Tailscale omits an empty one."""
+    """The fields that the owner reads; Tailscale omits an empty one."""
 
     TCP: dict[str, object] | None
     Web: dict[str, Site] | None
@@ -32,7 +32,7 @@ def parse_routes(text: str) -> set[Served]:
     try:
         status = cast(ServeStatus, json.loads(text or "{}") or {})
         # Port 0 stands for the routes of a service or a foreground session,
-        # which are never Forma's.
+        # which are never the owner's.
         other = status.get("Services") or status.get("Foreground")
         served: set[Served] = {(0, "")} if other else set()
         for port in status.get("TCP") or {}:
@@ -74,7 +74,7 @@ class Routes(Store[Group]):
     def missing_routes(self, served: set[Served]) -> list[Route]:
         """The declared routes that Tailscale does not serve.
 
-        Raise `Conflict` if one is missing beside a route that is not Forma's.
+        Raise `Conflict` if one is missing beside a route that is not the owner's.
         """
         missing = [
             route
@@ -130,7 +130,7 @@ class Routes(Store[Group]):
                 raise Conflict(
                     "cannot read the Tailscale Serve status to remove the route; "
                     "start tailscaled and rerun, or run "
-                    f"`forma forget {self.forget_prefix}{key}`"
+                    f"`{self.owner.forget} {self.forget_prefix}{key}`"
                 )
 
             if (record["port"], record["target"]) in served:

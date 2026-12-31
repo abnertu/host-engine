@@ -15,7 +15,6 @@ from host_engine.resources.receipts import (
     Original,
     file_key,
     load_json,
-    original_name,
     save_json,
 )
 from host_engine.resources.schema import EtcEntry, Resources
@@ -65,10 +64,12 @@ def content_text(content: Content) -> str:
     return cast(bytes, value).decode(errors="replace") if kind == "file" else ""
 
 
-# environment.etc: the receipt is the only proof that Forma owns a file.
+# environment.etc: the receipt is the only proof that the owner wrote a file.
 class Etc[R: Resources](Store[R]):
     # What an operator can do about an unmanaged file that stops the deployment.
-    unmanaged_hint = "set adopt = true to replace it (Forma saves the original)"
+    @property
+    def unmanaged_hint(self) -> str:
+        return f"set adopt = true to replace it ({self.owner.name} saves the original)"
 
     def entry_files(self, entry: EtcEntry) -> Files:
         """Files that write `entry` as the adapter's user and the entry's group.
@@ -125,7 +126,7 @@ class Etc[R: Resources](Store[R]):
         return current is not None and current[0] == self.desired_content(entry)
 
     def rewritten(self, entry: EtcEntry) -> bool:
-        """Whether convergence changes a file that Forma wrote before."""
+        """Whether convergence changes a file that the owner wrote before."""
         return file_key(entry["name"]) in self.records and not self.matches(
             entry, self.entry_files(entry)
         )
@@ -204,7 +205,7 @@ class Etc[R: Resources](Store[R]):
         return package, query[1] if len(query) > 1 else ""
 
     def check_withdrawn(self, record: FileRecord) -> None:
-        """Raise `Conflict` if a withdrawn file changed since Forma wrote it."""
+        """Raise `Conflict` if a withdrawn file changed since the owner wrote it."""
         key = file_key(record["name"])
         current = self.state(record["path"])
         if (
@@ -213,8 +214,9 @@ class Etc[R: Resources](Store[R]):
             and not self.interrupted_write(key, current)
         ):
             raise Conflict(
-                f"{record['path']} changed since Forma wrote it; restore or delete it, "
-                f"or run `forma forget {self.forget_prefix}{key}` to leave it unmanaged"
+                f"{record['path']} changed since {self.owner.name} wrote it; "
+                f"restore or delete it, or run `{self.owner.forget} "
+                f"{self.forget_prefix}{key}` to leave it unmanaged"
             )
 
     def interrupted_write(self, key: str, current: FileState) -> bool:
@@ -246,8 +248,8 @@ class Etc[R: Resources](Store[R]):
 
         if not converging:
             raise Conflict(
-                f"{entry['path']} exists, differs from the declaration and Forma "
-                f"does not manage it; {self.unmanaged_hint}"
+                f"{entry['path']} exists, differs from the declaration and "
+                f"{self.owner.name} does not manage it; {self.unmanaged_hint}"
             )
 
         # Preflight passed, so the file appeared or changed since then. A
@@ -300,7 +302,7 @@ class Etc[R: Resources](Store[R]):
                 self.drop(key)
         else:
             # The record went away, but the run stopped before its original did.
-            self.remove(original_name(f"/etc/{key.removeprefix(file_key(''))}"))
+            self.remove(self.original_name(f"/etc/{key.removeprefix(file_key(''))}"))
 
         self.clear_intent()
 
@@ -334,7 +336,7 @@ class Etc[R: Resources](Store[R]):
             except UnicodeDecodeError:
                 original["base64"] = base64.b64encode(cast(bytes, value)).decode()
 
-        saved = original_name(name)
+        saved = self.original_name(name)
         save_json(self.files, saved, original)
 
         return saved
@@ -346,12 +348,12 @@ class Etc[R: Resources](Store[R]):
         if record["original"] is not None:
             self.remove(record["original"])
 
-    def forma_created(self, entry: EtcEntry, current: FileState) -> bool:
-        """Whether an unrecorded file is Forma's own, so withdrawal removes it.
+    def owner_created(self, entry: EtcEntry, current: FileState) -> bool:
+        """Whether an unrecorded file is the owner's own, so withdrawal removes it.
 
-        A nix-config file is Forma's by name.
+        A file with the owner's marker in its name is the owner's.
         """
-        return "nix-config" in Path(entry["path"]).name
+        return self.owner.marker in Path(entry["path"]).name
 
     def write_entry(self, entry: EtcEntry) -> None:
         key = file_key(entry["name"])
@@ -368,7 +370,7 @@ class Etc[R: Resources](Store[R]):
         )
         if record is not None:
             original = record["original"]
-        elif current is None or self.forma_created(entry, current):
+        elif current is None or self.owner_created(entry, current):
             original = None
         else:
             original = self.save_original(entry["path"], current)
@@ -550,8 +552,8 @@ class Etc[R: Resources](Store[R]):
 
         if record is None:
             note = (
-                "adopt as Forma's"
-                if self.forma_created(entry, current)
+                f"adopt as {self.owner.name}'s"
+                if self.owner_created(entry, current)
                 else "adopt, save original"
             )
         elif self.matches(entry, files):
