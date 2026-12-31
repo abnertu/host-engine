@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 import secrets
@@ -154,6 +155,9 @@ def ini(text: str, *, source: str) -> dict[tuple[str, str], str]:
     return result
 
 
+NO_COMPONENT = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
+"""Errors of a missing component. The last two come only from the root itself."""
+
 TEMPORARY_PREFIX = ".nix-adapter."
 SYSTEMD_BASES = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
 """Where systemd reads configuration, from vendor (lowest) to admin (highest)."""
@@ -204,31 +208,55 @@ class Files:
         if not relative.is_absolute() or ".." in relative.parts:
             raise Conflict(f"invalid private system path: {name}")
 
-        path = self.root / str(relative).lstrip("/")
-        for parent in reversed([path, *path.parents]):
-            if parent == self.root or not parent.is_relative_to(self.root):
+        inside = str(relative).lstrip("/")
+        path = self.root / inside
+        leaf = str(path)
+        # `leaf` ends in `inside`, so each component is a prefix of `leaf`.
+        # Slicing it is much cheaper than a `Path` for each component.
+        end = len(leaf) - len(inside) - 1
+        for component in relative.parts[1:]:
+            end += 1 + len(component)
+            location = leaf[:end]
+            try:
+                info = os.lstat(location)
+            except OSError as error:
+                if error.errno not in NO_COMPONENT:
+                    raise
+
+                # Go on: a component that appears during the walk is still checked.
+                continue
+            except ValueError:  # No file can have this name.
                 continue
 
-            if parent.is_symlink() and not (parent == path and symlink_leaf):
+            is_leaf = end == len(leaf)
+            if stat.S_ISLNK(info.st_mode):
+                if is_leaf and symlink_leaf:
+                    continue
+
                 raise Conflict(
-                    f"symlink in managed system path: {self.system_name(parent)}"
+                    "symlink in managed system path: "
+                    f"{self.system_name(Path(location))}"
                 )
 
-            if parent != path and parent.exists():
-                info = parent.stat()
-                if not stat.S_ISDIR(info.st_mode):
-                    raise Conflict(
-                        f"non-directory in managed system path: {self.system_name(parent)}"
-                    )
-
-                if info.st_uid != self.identity[0] or info.st_mode & 0o022:
-                    raise Conflict(
-                        "unsafe ownership or permissions in system path: "
-                        f"{self.system_name(parent)} (owner {info.st_uid}, "
-                        f"mode {stat.S_IMODE(info.st_mode):04o})"
-                    )
+            if not is_leaf:
+                self._check_ancestor(location, info)
 
         return path
+
+    def _check_ancestor(self, location: str, info: os.stat_result) -> None:
+        """Raise `Conflict` unless the state `info` of an ancestor is safe."""
+        if not stat.S_ISDIR(info.st_mode):
+            raise Conflict(
+                "non-directory in managed system path: "
+                f"{self.system_name(Path(location))}"
+            )
+
+        if info.st_uid != self.identity[0] or info.st_mode & 0o022:
+            raise Conflict(
+                "unsafe ownership or permissions in system path: "
+                f"{self.system_name(Path(location))} (owner {info.st_uid}, "
+                f"mode {stat.S_IMODE(info.st_mode):04o})"
+            )
 
     def read(self, name: str) -> str:
         """The text of `name`, or an empty string if it does not exist.
