@@ -1,6 +1,6 @@
 # AGENTS Instructions
 
-nix-adapter is a generic Python and Nix library of reconciliation primitives.
+host-engine is a generic Python and Nix library of reconciliation primitives.
 
 ## Library contracts
 
@@ -11,7 +11,8 @@ nix-adapter is a generic Python and Nix library of reconciliation primitives.
 - Name the path, unit, command or key in each error.
 - Never put a secret in an error. Keep the values of environment-style files out of messages.
 - Send command output through `Native` redaction.
-- Removing or renaming an export is a breaking change. Bump the minor version, and update each project that uses the library.
+- Removing or renaming an export is a breaking change. Mark its commit as breaking.
+- Adapt each consumer to a breaking commit before its lock moves. A consumer locks a commit of `main`, so no version protects it.
 
 ## Git
 
@@ -26,12 +27,9 @@ nix-adapter is a generic Python and Nix library of reconciliation primitives.
 
 ## Releases
 
-- Version releases with [Semantic Versioning 2.0.0](https://semver.org/).
-- Name each release tag with the bare version, such as `1.2.3`. If the repo already uses a tag prefix, such as `v`, keep it.
-- `pyproject.toml` holds the only version literal.
-- Use `just release X.Y.Z` to set the version, prepend git-cliff notes, commit and tag locally.
-- Push the branch and its tag together with `git push --atomic`.
-- Never move a pushed tag. If the release workflow fails, fix it on `main` and run it again with `workflow_dispatch`.
+- Make no release and no tag for now. Each consumer locks a commit of `main`.
+- Keep the version in `pyproject.toml`. A new version without a tag names a release that does not exist.
+- Never move a pushed tag. A lock file of a consumer can still name it.
 
 ## Tests
 

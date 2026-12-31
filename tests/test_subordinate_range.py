@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from typing import cast
 
-from nix_adapter import (
+from host_engine import (
     Conflict,
     ensure_subordinate_range,
     inspect_subordinate_range,

@@ -47,5 +47,5 @@ release version:
     printf '%s\n' "$changelog" >CHANGELOG.md
     git add pyproject.toml CHANGELOG.md
     git commit -qm "chore(release): v$version"
-    git tag -a "v$version" -m "nix-adapter $version"
+    git tag -a "v$version" -m "host-engine $version"
     printf 'Tagged v%s. Push with: git push --atomic origin main "v%s"\n' "$version" "$version"

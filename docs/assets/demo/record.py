@@ -22,8 +22,8 @@ REPO = MEDIA.parents[2]
 SOURCES = ("motd.py", "manifest.json")
 
 IMAGE = "docker.io/archlinux/archlinux:latest"
-CONTAINER = "nix-adapter-demo"
-ENTER = """Type 'source "$NIX_ADAPTER_DEMO_ENTER"'"""
+CONTAINER = "host-engine-demo"
+ENTER = """Type 'source "$HOST_ENGINE_DEMO_ENTER"'"""
 TYPED = re.compile(r'Type "(.*)"')
 EXAMPLE = re.compile(r"^```python\n(.*?)^```$", re.DOTALL | re.MULTILINE)
 WIDTH, HEIGHT = 1200, 600
@@ -198,13 +198,13 @@ def render(work: Path) -> Path:
     # `script` writes its command into the transcript, so the command names no path.
     enter.write_text(
         "script --quiet --flush --append"
-        """ --command 'sh "$NIX_ADAPTER_DEMO_SESSION"' """
+        """ --command 'sh "$HOST_ENGINE_DEMO_SESSION"' """
         f"{shlex.quote(str(work / 'transcript'))}\n"
     )
     environment = dict(
         os.environ,
-        NIX_ADAPTER_DEMO_ENTER=str(enter),
-        NIX_ADAPTER_DEMO_SESSION=str(session),
+        HOST_ENGINE_DEMO_ENTER=str(enter),
+        HOST_ENGINE_DEMO_SESSION=str(session),
     )
     run("vhs", "--quiet", str(tape), env=environment)
     reduce = ("-filter_complex", GIF_FILTER, str(gif))
@@ -358,7 +358,7 @@ def main() -> None:
     beats = story()
     check_sources(beats)
     sha = source_commit(rehearse)
-    with tempfile.TemporaryDirectory(prefix="nix-adapter-demo-") as directory:
+    with tempfile.TemporaryDirectory(prefix="host-engine-demo-") as directory:
         work = Path(directory)
         try:
             gif = record(work, sha)

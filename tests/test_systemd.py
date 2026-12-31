@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import MagicMock
 
-from nix_adapter.exceptions import Conflict
-from nix_adapter.systemd import Systemd
+from host_engine.exceptions import Conflict
+from host_engine.systemd import Systemd
 
 
 class SystemdTests(unittest.TestCase):

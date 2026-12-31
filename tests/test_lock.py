@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nix_adapter.exceptions import Conflict
-from nix_adapter.lock import operation_lock
+from host_engine.exceptions import Conflict
+from host_engine.lock import operation_lock
 
 
 class LockTests(unittest.TestCase):

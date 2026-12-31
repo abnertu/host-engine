@@ -1,13 +1,13 @@
 # pyright: standard
-"""Unit tests for nix_adapter.io primitives."""
+"""Unit tests for host_engine.io primitives."""
 
 import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from nix_adapter.exceptions import Conflict
-from nix_adapter.io import (
+from host_engine.exceptions import Conflict
+from host_engine.io import (
     atomic_write,
     ensure_directory,
     read_managed,

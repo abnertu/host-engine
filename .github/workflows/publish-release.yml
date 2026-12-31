@@ -76,4 +76,4 @@ jobs:
             echo "::error title=release::tag target changed after validation"
             exit 1
           }
-          gh release create "$TAG" --title "nix-adapter ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+          gh release create "$TAG" --title "host-engine ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

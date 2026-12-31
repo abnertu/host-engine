@@ -1,8 +1,8 @@
-# nix-adapter
+# host-engine
 
 Typed Python primitives for adapters that reconcile live host state with a manifest that Nix evaluated.
 
-[![Validate](https://github.com/abnertu/nix-adapter/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/nix-adapter/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fnix-adapter%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
+[![Validate](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fhost-engine%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
 
 ![Show the adapter and its manifest, plan one change, converge, then plan no change](docs/assets/demo.gif)
 
@@ -24,19 +24,19 @@ Add the flake input and use its Python environment:
 
 ```nix
 {
-  inputs.nix-adapter.url = "github:abnertu/nix-adapter";
+  inputs.host-engine.url = "github:abnertu/host-engine";
 
-  outputs = { nix-adapter, ... }: {
-    # Python 3 with nix-adapter on its path:
-    # nix-adapter.packages.x86_64-linux.adapterPython
+  outputs = { host-engine, ... }: {
+    # Python 3 with host-engine on its path:
+    # host-engine.packages.x86_64-linux.adapterPython
   };
 }
 ```
 
-Without Nix, install it with pip. Append `@vX.Y.Z` to the URL to select a release:
+Without Nix, install it with pip. Append `@` and a commit to the URL to select that commit:
 
 ```bash
-pip install git+https://github.com/abnertu/nix-adapter
+pip install git+https://github.com/abnertu/host-engine
 ```
 
 ## Usage
@@ -46,7 +46,7 @@ Subclass `BaseAdapter`, and start it with `run_adapter_cli`:
 ```python
 from collections.abc import Mapping
 
-from nix_adapter import AdapterContext, BaseAdapter, Change, run_adapter_cli
+from host_engine import AdapterContext, BaseAdapter, Change, run_adapter_cli
 
 
 class Motd(BaseAdapter[Mapping[str, object]]):
@@ -67,7 +67,7 @@ raise SystemExit(run_adapter_cli(load, "Motd"))
 Write the manifest, a file that holds one JSON object:
 
 ```json
-{"text": "Managed by nix-adapter.\n"}
+{"text": "Managed by host-engine.\n"}
 ```
 
 Run the adapter as root with the manifest file and a phase:

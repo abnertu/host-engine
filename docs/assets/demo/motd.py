@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from nix_adapter import AdapterContext, BaseAdapter, Change, run_adapter_cli
+from host_engine import AdapterContext, BaseAdapter, Change, run_adapter_cli
 
 
 class Motd(BaseAdapter[Mapping[str, object]]):

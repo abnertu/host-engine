@@ -1,5 +1,7 @@
 # Releases
 
+host-engine makes no release for now. Each consumer locks a commit of `main`. The procedure stays for a later release.
+
 `pyproject.toml` holds the only version literal.
 
 1. Run `just release X.Y.Z`. It sets the version, prepends the git-cliff notes, commits and tags locally.

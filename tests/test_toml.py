@@ -1,8 +1,8 @@
-"""Unit tests for nix_adapter.toml."""
+"""Unit tests for host_engine.toml."""
 
 import unittest
 
-from nix_adapter.toml import dump_toml, parse_toml
+from host_engine.toml import dump_toml, parse_toml
 
 
 class TomlTests(unittest.TestCase):

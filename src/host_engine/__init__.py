@@ -31,7 +31,7 @@ from .systemd import Systemd
 from .testing import FakeNative, FakeProcess
 from .toml import dump_toml, parse_toml
 
-__version__ = version("nix_adapter")
+__version__ = version("host_engine")
 
 __all__ = [
     "STYLES",

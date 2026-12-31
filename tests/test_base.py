@@ -4,7 +4,7 @@ import os
 import tempfile
 import unittest
 
-from nix_adapter import BaseAdapter, Change, Conflict, FakeNative, FakeProcess, Files
+from host_engine import BaseAdapter, Change, Conflict, FakeNative, FakeProcess, Files
 
 
 class FakeSystemd(FakeNative):

@@ -1,5 +1,5 @@
 {
-  description = "Cross-platform native reconciliation adapter for Nix deployments";
+  description = "Library that makes a host match a declaration that Nix evaluated";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -39,8 +39,8 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
-          nix-adapter = pkgs.python3Packages.buildPythonPackage {
-            pname = "nix-adapter";
+          host-engine = pkgs.python3Packages.buildPythonPackage {
+            pname = "host-engine";
             inherit (project) version;
             src = ./.;
             format = "pyproject";
@@ -53,11 +53,11 @@
               python -m unittest discover -s tests
             '';
           };
-          adapterPython = pkgs.python3.withPackages (_: [ nix-adapter ]);
+          adapterPython = pkgs.python3.withPackages (_: [ host-engine ]);
         in
         {
-          inherit nix-adapter adapterPython;
-          default = nix-adapter;
+          inherit host-engine adapterPython;
+          default = host-engine;
         }
       );
 
@@ -71,7 +71,7 @@
           package = self.packages.${system}.default;
 
           source-format =
-            pkgs.runCommand "nix-adapter-source-format"
+            pkgs.runCommand "host-engine-source-format"
               {
                 nativeBuildInputs = sourceTools pkgs ++ [ pkgs.python3 ];
               }
@@ -88,7 +88,7 @@
               '';
 
           source-lint =
-            pkgs.runCommand "nix-adapter-source-lint"
+            pkgs.runCommand "host-engine-source-lint"
               {
                 nativeBuildInputs = sourceTools pkgs;
               }
@@ -108,7 +108,7 @@
               '';
 
           docs-reference =
-            pkgs.runCommand "nix-adapter-docs-reference"
+            pkgs.runCommand "host-engine-docs-reference"
               {
                 nativeBuildInputs = [ python ];
               }
@@ -119,7 +119,7 @@
               '';
 
           python-types =
-            pkgs.runCommand "nix-adapter-python-types"
+            pkgs.runCommand "host-engine-python-types"
               {
                 nativeBuildInputs = [ pkgs.pyright ];
               }

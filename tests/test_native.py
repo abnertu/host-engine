@@ -6,7 +6,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from nix_adapter import Conflict, Native
+from host_engine import Conflict, Native
 
 
 class NativeTests(unittest.TestCase):

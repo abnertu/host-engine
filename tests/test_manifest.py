@@ -3,7 +3,7 @@
 import unittest
 from typing import NotRequired, TypedDict
 
-from nix_adapter import Conflict, validate
+from host_engine import Conflict, validate
 
 
 class Manifest(TypedDict):

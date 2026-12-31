@@ -1,4 +1,4 @@
-"""Standard exceptions for nix-adapter."""
+"""Standard exceptions for host-engine."""
 
 
 class Conflict(Exception):

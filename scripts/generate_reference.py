@@ -4,7 +4,7 @@ import inspect
 import sys
 from pathlib import Path
 
-import nix_adapter
+import host_engine
 
 OUTPUT = Path(__file__).parent.parent / "docs/reference"
 HEADER = "<!-- Generated from the docstrings by `just reference`. Do not edit. -->"
@@ -27,10 +27,10 @@ def summary(value: object) -> str:
 
 def owner(name: str) -> str:
     """Return the module that defines a public name."""
-    for module, value in inspect.getmembers(nix_adapter, inspect.ismodule):
+    for module, value in inspect.getmembers(host_engine, inspect.ismodule):
         if (
             name in vars(value)
-            and getattr(getattr(nix_adapter, name), "__module__", value.__name__)
+            and getattr(getattr(host_engine, name), "__module__", value.__name__)
             == value.__name__
         ):
             return module
@@ -41,7 +41,7 @@ def owner(name: str) -> str:
 def reference() -> str:
     """Render one table of public names for each module."""
     modules: dict[str, list[str]] = {}
-    for name in nix_adapter.__all__:
+    for name in host_engine.__all__:
         modules.setdefault(owner(name), []).append(name)
 
     lines = [
@@ -49,13 +49,13 @@ def reference() -> str:
         "",
         "# API reference",
         "",
-        "Import each name from the package `nix_adapter`.",
+        "Import each name from the package `host_engine`.",
     ]
     for module, names in sorted(modules.items()):
-        lines += ["", f"## `{module}`", "", summary(getattr(nix_adapter, module)), ""]
+        lines += ["", f"## `{module}`", "", summary(getattr(host_engine, module)), ""]
         lines += ["| Name | Description |", "| --- | --- |"]
         lines += [
-            f"| `{name}` | {summary(getattr(nix_adapter, name))} |" for name in names
+            f"| `{name}` | {summary(getattr(host_engine, name))} |" for name in names
         ]
 
     return "\n".join(lines) + "\n"

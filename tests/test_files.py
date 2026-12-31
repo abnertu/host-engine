@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nix_adapter import (
+from host_engine import (
     Conflict,
     Files,
     assignments,

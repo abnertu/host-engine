@@ -2,7 +2,7 @@
 
 # API reference
 
-Import each name from the package `nix_adapter`.
+Import each name from the package `host_engine`.
 
 ## `base`
 
@@ -33,7 +33,7 @@ Invocation settings, such as `--verbose` and `--color`, that the CLI harness han
 
 ## `exceptions`
 
-Standard exceptions for nix-adapter.
+Standard exceptions for host-engine.
 
 | Name | Description |
 | --- | --- |

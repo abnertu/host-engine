@@ -1,11 +1,11 @@
-"""Unit tests for nix_adapter.system."""
+"""Unit tests for host_engine.system."""
 
 import tempfile
 import unittest
 from unittest.mock import MagicMock
 
-from nix_adapter.exceptions import Conflict
-from nix_adapter.system import (
+from host_engine.exceptions import Conflict
+from host_engine.system import (
     check_discard_support,
     ensure_subordinate_range,
     get_hostname,

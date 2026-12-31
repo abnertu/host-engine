@@ -27,7 +27,7 @@ def script(body):
     return [
         sys.executable,
         "-c",
-        "import time\nfrom nix_adapter import Progress\n" + body,
+        "import time\nfrom host_engine import Progress\n" + body,
     ]
 
 
@@ -167,7 +167,7 @@ class ProgressTests(unittest.TestCase):
 
     def test_nested_tasks_retain_one_final_row_each(self):
         code = """
-from nix_adapter import Progress
+from host_engine import Progress
 with Progress('nested') as progress:
     with progress.task('parent'):
         with progress.task('child'):
@@ -214,7 +214,7 @@ with Progress('nested') as progress:
     def test_business_exception_survives_broken_ui_stream(self):
         code = """
 import sys
-from nix_adapter import Progress
+from host_engine import Progress
 class Broken:
     def isatty(self): return False
     def write(self, value): raise OSError('renderer closed')

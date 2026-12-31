@@ -1,5 +1,5 @@
 # pyright: standard
-"""Unit tests for nix_adapter.testing."""
+"""Unit tests for host_engine.testing."""
 
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -7,8 +7,8 @@ from io import StringIO
 from typing import Any, cast
 from unittest import mock
 
-from nix_adapter import Conflict
-from nix_adapter.testing import FakeNative, FakeProcess
+from host_engine import Conflict
+from host_engine.testing import FakeNative, FakeProcess
 
 
 class TestingTests(unittest.TestCase):

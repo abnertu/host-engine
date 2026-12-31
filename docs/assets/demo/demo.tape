@@ -12,7 +12,7 @@ Set WaitPattern /^\$\s*$/
 Set WaitTimeout 1m
 
 Hide
-Type 'source "$NIX_ADAPTER_DEMO_ENTER"'
+Type 'source "$HOST_ENGINE_DEMO_ENTER"'
 Enter
 Wait
 Type "clear"

@@ -3,9 +3,9 @@ requires = ["flit_core >=3.11,<4"]
 build-backend = "flit_core.buildapi"
 
 [project]
-name = "nix_adapter"
+name = "host_engine"
 version = "0.10.2"
-description = "Cross-platform native reconciliation adapter and CLI primitives for Nix deployments"
+description = "Library that makes a host match a declaration that Nix evaluated"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.urls]
-Source = "https://github.com/abnertu/nix-adapter"
+Source = "https://github.com/abnertu/host-engine"
 
 [tool.pyright]
 include = ["src", "scripts", "tests", "docs"]

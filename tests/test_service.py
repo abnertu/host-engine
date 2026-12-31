@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from nix_adapter.exceptions import Conflict
-from nix_adapter.service import BaseServiceAdapter
+from host_engine.exceptions import Conflict
+from host_engine.service import BaseServiceAdapter
 
 
 class ServiceAdapterTests(unittest.TestCase):
@@ -90,8 +90,8 @@ class ServiceAdapterTests(unittest.TestCase):
     def test_base_adapter_contract(self):
         import os
 
-        from nix_adapter.base import BaseAdapter
-        from nix_adapter.files import Files
+        from host_engine.base import BaseAdapter
+        from host_engine.files import Files
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

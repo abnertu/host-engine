@@ -1,4 +1,4 @@
-"""Unit tests for nix_adapter.cli."""
+"""Unit tests for host_engine.cli."""
 
 import contextlib
 import io
@@ -8,9 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nix_adapter.cli import run_adapter_cli
-from nix_adapter.exceptions import Conflict, NotReady
-from nix_adapter.plan import Change
+from host_engine.cli import run_adapter_cli
+from host_engine.exceptions import Conflict, NotReady
+from host_engine.plan import Change
 
 
 class DummyAdapter:
@@ -155,7 +155,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(code, 20)
 
     def test_verbose_flag_reaches_the_adapter_native_runner(self):
-        from nix_adapter.base import BaseAdapter
+        from host_engine.base import BaseAdapter
 
         built = []
 

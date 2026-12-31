@@ -1,6 +1,6 @@
 # API
 
-Import each public name from the package `nix_adapter`. The [README](../README.md) shows a complete adapter. The [API reference](reference/api.md) lists each name by module.
+Import each public name from the package `host_engine`. The [README](../README.md) shows a complete adapter. The [API reference](reference/api.md) lists each name by module.
 
 ## Errors
 
@@ -48,7 +48,7 @@ Catch `Conflict` instead of `CalledProcessError` for checked fake failures.
 
 ## Ownership
 
-nix-adapter does the mechanics: safe file replacement, command execution, diagnostics, plan output and the CLI phases.
+host-engine does the mechanics: safe file replacement, command execution, diagnostics, plan output and the CLI phases.
 
 The adapter that uses it owns all policy:
 
