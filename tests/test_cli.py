@@ -87,7 +87,7 @@ class CliTests(unittest.TestCase):
         code, output = self.run_plan({})
         self.assertEqual(code, 0)
         self.assertEqual(
-            output.splitlines(), ["~ changed", "Fixture plan: 1 changes, 1 unchanged."]
+            output.splitlines(), ["~ changed", "Fixture plan: 1 change, 1 unchanged."]
         )
         code, output = self.run_plan({"blocked": True})
         self.assertEqual(code, 1)
@@ -103,7 +103,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(
             output.splitlines(),
-            ["= kept", "~ changed", "Fixture plan: 1 changes, 1 unchanged."],
+            ["= kept", "~ changed", "Fixture plan: 1 change, 1 unchanged."],
         )
 
     def test_extra_phases_run_only_when_declared(self):

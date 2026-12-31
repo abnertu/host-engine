@@ -52,7 +52,8 @@ def render(
         if verbose or change.kind != "=":
             lines.append(plan_line(change.kind, change.text, color=color))
 
-    summary = f"{name} plan: {pending} changes, {unchanged} unchanged."
+    noun = "change" if pending == 1 else "changes"
+    summary = f"{name} plan: {pending} {noun}, {unchanged} unchanged."
     lines.append(styled(summary, Style.STRONG, color=color))
 
     return "\n".join(lines)
