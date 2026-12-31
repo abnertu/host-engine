@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.11.0 (2026-12-31)
+
+### Features
+
+- **resources**: Take the engine of Forma
+- **output**: Own the color decision and the result lines (breaking)
+- Export the names that consumers already import
+- **output**: Add the styles of a command and style each line apart
+- **plan**: Print only the changes and the totals of a plan (breaking)
+- **progress**: Take a look for the running row
+
+### Fixes
+
+- **toml**: Write only valid TOML
+- **plan**: Write "1 change" in the summary of a plan with one change
+
+### Performance
+
+- Load rich only for a progress display
+- Load the exported names of the package on first use
+
+### Refactoring
+
+- Rename the package to host_engine (breaking)
+- **resources**: Take the owner of the records as an argument (breaking)
+- **lock**: Take only a number as the timeout (breaking)
+- **resources**: Annotate the fake host
+- **system**: Remove three helpers without a caller
+
+### Documentation
+
+- Describe host-engine and its rules
+- State the contract of each public name in its docstring
+- **reference**: Generate signatures, members and fields
+- Rewrite the guides around the generated reference
+- **agents**: Give three sections the reason that their rules share
+- Use one description and common words
+- **readme**: Replace the demo GIF with a session that a test runs
+- Describe the package as the README does
+- **readme**: Show the mascot of host-engine
+
 ## 0.10.2 (2026-12-31)
 
 ### Performance

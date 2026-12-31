@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "host_engine"
-version = "0.10.2"
+version = "0.11.0"
 description = "Typed Python library that makes a Linux host match a JSON manifest. It lists each change first, and can undo what you remove from the manifest."
 readme = "README.md"
 license = "MIT"
