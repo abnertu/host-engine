@@ -12,6 +12,7 @@ from enum import StrEnum
 from typing import IO
 
 __all__ = [
+    "RESET",
     "STYLES",
     "Style",
     "converged_line",
@@ -33,9 +34,15 @@ class Style(StrEnum):
     WAITS = "33"
     ATTENTION = "1;33"
     ERROR = "1;31"
+    REMOVED = "31"
+    HEADING = "1;36"
+    COMMAND = "36"
     QUIET = "2"
     STRONG = "1"
 
+
+RESET: str = "\033[0m"
+"""The sequence that ends each style."""
 
 STYLES: dict[str, Style] = {
     "=": Style.QUIET,
@@ -70,9 +77,14 @@ def styled(text: str, style: str, *, color: bool) -> str:
     """Return `text` in the SGR style `style` if `color` is set, or else
     unchanged.
 
-    Style each line apart. Otherwise one style spans all lines.
+    The style ends before each newline, and an empty line gets none.
     """
-    return f"\033[{style}m{text}\033[0m" if color else text
+    if not color:
+        return text
+
+    return "\n".join(
+        f"\033[{style}m{line}{RESET}" if line else "" for line in text.split("\n")
+    )
 
 
 def plan_line(kind: str, text: str, *, color: bool) -> str:

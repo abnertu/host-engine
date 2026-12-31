@@ -20,6 +20,12 @@ STYLES: dict[str, Style] = {
 }
 ```
 
+## `RESET`
+
+```python
+RESET: str = "\u001b[0m"
+```
+
 ## `Style`
 
 ```python
@@ -28,6 +34,9 @@ class Style(StrEnum):
     WAITS = "33"
     ATTENTION = "1;33"
     ERROR = "1;31"
+    REMOVED = "31"
+    HEADING = "1;36"
+    COMMAND = "36"
     QUIET = "2"
     STRONG = "1"
 ```
@@ -89,4 +98,4 @@ def styled(text: str, style: str, *, color: bool) -> str
 
 Return `text` in the SGR style `style` if `color` is set, or else unchanged.
 
-Style each line apart. Otherwise one style spans all lines.
+The style ends before each newline, and an empty line gets none.

@@ -65,6 +65,7 @@ The functions return text, and the caller prints it. The module needs only the s
 
 | Name | Description |
 | --- | --- |
+| [`RESET`](output.md#reset) | A constant. |
 | [`STYLES`](output.md#styles) | A constant. |
 | [`Style`](output.md#style) | The meaning of a style, with its SGR parameters. |
 | [`converged_line`](output.md#converged_line) | Return the line with the counts of the phase `label`. |
