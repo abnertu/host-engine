@@ -1,28 +1,30 @@
 # host-engine
 
-Typed Python primitives for adapters that reconcile live host state with a manifest that Nix evaluated.
+Typed Python library that makes a Linux host match a manifest that Nix evaluated.
 
 [![Validate](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fhost-engine%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
 
 ![Show the adapter and its manifest, plan one change, converge, then plan no change](docs/assets/demo.gif)
 
-The adapter is the example below.
+The recording shows the example below.
 
 ## What it does
 
-- An adapter reads the manifest and checks the host. It changes only what differs.
+- An adapter reads the manifest, checks the host and changes only what differs.
 - `plan` lists each change before `converge` makes it.
-- Each conflict stops the adapter with a diagnostic that names the path, the unit, the command or the key.
-- File writes are atomic and safe against symlinks. Command output passes through redaction.
-- The adapter owns all policy. It names each path that holds its state.
-- `host_engine.resources` converges typed resources: files, units, routes and prepared assets. Its receipts let it withdraw what the declaration no longer holds.
-- `host_engine.output` decides color and formats each line, so that all adapters print alike.
+- A conflict stops the adapter. Its message names the path, the unit, the command or the key.
+- File writes are atomic and refuse symlinks. Diagnostics hide each secret that the adapter names.
+- `host_engine.resources` converges files, units, routes and prepared assets. Its receipts let it withdraw what the declaration no longer holds.
+- The adapter owns all policy, such as each path that holds its state.
 
 ## Install
 
-Requirements: Nix with flakes, or Python 3.13 or later with `rich`.
+Requirements:
 
-Add the flake input and use its Python environment:
+- Linux with systemd, and its commands in `/usr/bin`. `host_engine.resources` also needs pacman.
+- Nix with flakes, or Python 3.13 or later.
+
+Add the flake input, and use its Python environment:
 
 ```nix
 {
@@ -35,7 +37,7 @@ Add the flake input and use its Python environment:
 }
 ```
 
-Without Nix, install it with pip. Append `@` and a commit to the URL to select that commit:
+`flake.lock` then holds one commit of `main`. Without Nix, install it with pip. Append `@` and a commit to the URL to select that commit:
 
 ```bash
 pip install git+https://github.com/abnertu/host-engine
@@ -79,21 +81,22 @@ python motd.py manifest.json plan --color
 python motd.py manifest.json converge --verbose
 ```
 
-The phases are `preflight`, `plan` and `converge`. An adapter can add `purge` (the `Purgeable` protocol) and named phases (the `ExtraPhases` protocol).
+The first run prints the plan:
 
-| Exit status | Meaning |
-| --- | --- |
-| 0 | The phase completed. |
-| 1 | A conflict or a failure. The diagnostic is on stderr, or on stdout as a `!` plan line. |
-| 20 | An optional adapter is not ready, because its preparation never completed. |
+```text
++ /etc/motd
+Motd plan: 1 changes.
+```
+
+The phases are `preflight`, `plan` and `converge`. An adapter can add more. [`run_adapter_cli`](docs/reference/cli.md#run_adapter_cli) describes the exit statuses.
 
 ## Documentation
 
 | Document | Content |
 | --- | --- |
-| [API reference](docs/reference/api.md) | Each public name by module, generated from the docstrings |
-| [API](docs/api.md) | The errors, the resources, the output, the subordinate ID helpers, adapter tests and the ownership boundary |
-| [Releases](docs/releases.md) | The validation gate of the release workflow |
+| [API reference](docs/reference/api.md) | Each public name with its signature, members and errors. Generated from the code. |
+| [Concepts](docs/concepts.md) | Ownership, host requirements, pending markers, records, and tests of an adapter |
+| [Releases](docs/releases.md) | How to tag a version and publish a release |
 
 ## License
 

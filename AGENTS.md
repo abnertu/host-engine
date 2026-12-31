@@ -1,8 +1,8 @@
 # AGENTS Instructions
 
-host-engine is a generic Python and Nix library that makes a host match a declaration.
+host-engine is a generic Python library that makes a Linux host match a manifest that Nix evaluated. Its consumers run it as root on live hosts.
 
-## Library contracts
+## Ownership
 
 - Keep the library generic. Feature policy belongs to the adapter that uses it, for example the desired state of a hotspot or a firewall.
 - Keep feature names and project names out of the library. The input of `resources` states results, never steps, conditions or commands.
@@ -15,18 +15,28 @@ host-engine is a generic Python and Nix library that makes a host match a declar
   - `/nix/store`
 - `resources` also needs pacman, and it knows the receipt name `core`. That adapter has no marker prefix.
 - Take each path and name of a project from its `Owner`.
-- Keep the runtime dependencies to the standard library and `rich`.
-- Name the path, unit, command or key in each error.
+
+## Secrets
+
+- Never read or print the adopted originals, the environment-style files or the credentials of a live host.
+- Keep them out of Git, command arguments, logs and error messages.
+- Use synthetic values in tests and fixtures.
 - Never put a secret in an error. Keep the values of environment-style files out of messages.
 - Send command output through `Native` redaction.
+- Never print or log an adopted original. Never copy it outside `adopted/` of the state directory. It can hold secrets.
+
+## Library contracts
+
+- Keep the runtime dependencies to the standard library and `rich`.
+- Name the path, unit, command or key in each error.
 - Removing or renaming an export is a breaking change. Mark its commit as breaking.
+- Before 1.0.0, keep no compatibility and write no migration guide.
 - Adapt each consumer to a breaking commit before its lock moves. A consumer locks a commit of `main`, so no version protects it.
 
 ## Resources
 
 - Record the intent and the record before the native change. Clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
 - Stop at a withdrawn file that changed since the owner wrote it. An operator edit is then never lost.
-- Never print or log an adopted original. Never copy it outside `adopted/` of the state directory. It can hold secrets.
 - A receipt key and each path below `Owner.state` are a contract with deployed hosts. A change of one is a breaking change, and each consumer adapts to it.
 - Leave unchanged files and healthy units alone.
 
@@ -48,6 +58,8 @@ host-engine is a generic Python and Nix library that makes a host match a declar
 
 ## Releases
 
+- Version releases with [Semantic Versioning 2.0.0](https://semver.org/). In 0.x, a breaking change raises the minor version.
+- Name each release tag `vX.Y.Z`.
 - Raise the version when a plan is complete or a change is breaking. Then write the changelog and tag the commit, as [docs/releases.md](docs/releases.md) describes.
 - A pushed tag publishes nothing for now. Each consumer locks a commit of `main`.
 - Start `publish-release.yml` by hand only when the user asks for a release.
@@ -68,7 +80,7 @@ host-engine is a generic Python and Nix library that makes a host match a declar
 - Load the `code-quality` skill before you change code.
 - Validate with `nix flake check`. It runs the unit tests, pyright strict, and the formatter and linter of each language.
 - Format the files with `nix develop -c just fmt`. It also applies the safe lint fixes.
-- Run `nix develop -c just reference` after you change a public name or its docstring. `nix flake check` fails while `docs/reference/` is stale.
+- Run `nix develop -c just reference` after you change a public name, its signature or its docstring. `nix flake check` fails while `docs/reference/` is stale.
 - `python -m unittest` in the dev shell tests the installed store copy, not the working tree.
 - Flakes see tracked files only. Stage each new file with `git add` before a Nix command.
 
@@ -98,6 +110,7 @@ host-engine is a generic Python and Nix library that makes a host match a declar
 - Keep job display names unique within the repository. Required checks select a job by its name.
 - Update dispatch references, dependencies, release gates, required check contexts and badges together when renaming CI artifacts.
 - Run the checks in branch and pull request pipelines, never in tag pipelines. A tag pipeline builds and smoke-tests any package, publishes it, and then creates the release. The branch pipeline already checked the tagged commit.
+- Protect the release tags. Only protected refs can read the release credentials.
 - Start each release job with a check that the tagged commit is on the default branch. A tag can point at a commit that no branch pipeline checked.
 - Match release jobs to the tag format of the version, such as `/^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/`.
 - A tag pipeline uses the CI config of the tagged commit. Merge a CI change to the default branch before you tag.
@@ -128,6 +141,10 @@ host-engine is a generic Python and Nix library that makes a host match a declar
      1. Keep its sentence boundaries and one term for each concept.
      2. Keep commands, paths and code unchanged.
      3. Use the natural word order of the target language.
+- State in the docstring of each public name what it does, what it returns, which errors it raises and its limits. Do not repeat the signature.
+- Describe the fields of a class, its constructor parameters and its attributes as a list in the class docstring. The generator cannot read a comment.
+- Read [docs/concepts.md](docs/concepts.md) before you change errors, markers, receipts or the boundary to an adapter. It holds what several names share.
 - Keep the README example equal to `docs/assets/demo/motd.py`. The demo recorder rejects a difference.
 - Record the README GIF only with `docs/assets/demo/record.py`, from a pushed commit. Never run it automatically.
+- Read [docs/assets/demo/README.md](docs/assets/demo/README.md) before you change the example or the recorder.
 - Read [docs/releases.md](docs/releases.md) before you change the release workflow or its validation gate.

@@ -21,11 +21,9 @@ A pushed tag starts no workflow. Never move a pushed tag.
 
 ## Validation gate
 
-The release workflow waits for successful `validate-library.yml` validation of the exact tag commit on `main`.
-Missing validation times out after 40 minutes.
-Failed validation blocks publication.
-The gate also requires successful execution of the flake-check step.
-Rerun failed validation before retrying publication.
-To retry a tag, start the release workflow for it again.
-Dispatch uses the selected workflow revision's tooling and validates the requested tag's commit.
-Tags before the workflow rename retain the historical `check.yml` job and step contract.
+The release workflow publishes only a tag whose commit passed `validate-library.yml` on `main`.
+
+- It waits up to 40 minutes for that run, and it requires the step that runs the flake checks.
+- A failed run blocks the release. Run the validation again, then start the release workflow again for the same tag.
+- The gate script comes from the branch that you start the workflow on. The checked commit comes from the tag.
+- An older tag can have `check.yml` in place of `validate-library.yml`. The gate accepts both.
