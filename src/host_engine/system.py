@@ -30,49 +30,6 @@ from typing import Any, cast
 from .exceptions import Conflict
 from .io import atomic_write, directory_fd, regular_file
 from .native import Native
-from .systemd import key_values
-
-
-def get_timezone(native: Native, root: Path | str = "/") -> str | None:
-    """The timezone that timedatectl reports.
-
-    Raise `Conflict` if `/etc/localtime` is not a symlink into the zoneinfo
-    database, or if the RTC keeps local time.
-    """
-    root_path = Path(root)
-    localtime_path = root_path / "etc/localtime"
-    if localtime_path.exists() and not localtime_path.is_symlink():
-        raise Conflict(f"{localtime_path} is not a zoneinfo symlink")
-
-    if localtime_path.is_symlink():
-        target = os.readlink(localtime_path)
-        if not (
-            target.startswith("/usr/share/zoneinfo/")
-            or target.startswith("../usr/share/zoneinfo/")
-        ) or ".." in target.removeprefix("../").split("/"):
-            raise Conflict(
-                f"{localtime_path} has an unexpected symlink target: {target}"
-            )
-
-    state = key_values(
-        native.run(
-            "timedatectl",
-            "show",
-            "--property=Timezone",
-            "--property=LocalRTC",
-        ).stdout
-    )
-    if state.get("LocalRTC") != "no":
-        raise Conflict(
-            "timedatectl reports LocalRTC; a local RTC needs an operator decision"
-        )
-
-    return state.get("Timezone")
-
-
-def set_timezone(timezone: str, native: Native) -> None:
-    """Set system timezone using timedatectl."""
-    native.run("timedatectl", "set-timezone", timezone)
 
 
 def get_hostname(native: Native, kind: str = "--static") -> str:
@@ -91,15 +48,6 @@ def set_hostname(hostname: str, native: Native, kind: str = "--static") -> None:
     `Conflict` if the command fails.
     """
     native.run("hostnamectl", kind, "set-hostname", hostname)
-
-
-def is_ntp_synchronized(native: Native) -> bool:
-    """Check if network time synchronization is currently active."""
-    output = native.run(
-        "timedatectl", "show", "--property=NTPSynchronized", "--value"
-    ).stdout.strip()
-
-    return output == "yes"
 
 
 def check_discard_support(native: Native) -> bool:

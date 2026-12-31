@@ -9,11 +9,8 @@ from host_engine.system import (
     check_discard_support,
     ensure_subordinate_range,
     get_hostname,
-    get_timezone,
-    is_ntp_synchronized,
     ranges_overlap,
     set_hostname,
-    set_timezone,
 )
 
 
@@ -61,22 +58,6 @@ class SystemUtilTests(unittest.TestCase):
 
             self.assertEqual(lines[0], "alice:100000:32768")
 
-    def test_get_and_set_timezone(self):
-        mock_runner = MagicMock()
-        mock_runner.run.return_value.stdout = "Timezone=UTC\nLocalRTC=no\n"
-        with tempfile.TemporaryDirectory() as d:
-            zone = get_timezone(native=mock_runner, root=d)
-            self.assertEqual(zone, "UTC")
-
-        set_timezone("Asia/Taipei", native=mock_runner)
-        mock_runner.run.assert_called_with("timedatectl", "set-timezone", "Asia/Taipei")
-
-    def test_get_timezone_local_rtc_conflict(self):
-        mock_runner = MagicMock()
-        mock_runner.run.return_value.stdout = "Timezone=UTC\nLocalRTC=yes\n"
-        with tempfile.TemporaryDirectory() as d, self.assertRaises(Conflict):
-            get_timezone(native=mock_runner, root=d)
-
     def test_get_and_set_hostname(self):
         mock_runner = MagicMock()
         mock_runner.run.return_value.stdout = "myhost\n"
@@ -86,14 +67,6 @@ class SystemUtilTests(unittest.TestCase):
         mock_runner.run.assert_called_with(
             "hostnamectl", "--static", "set-hostname", "newhost"
         )
-
-    def test_is_ntp_synchronized(self):
-        mock_runner = MagicMock()
-        mock_runner.run.return_value.stdout = "yes\n"
-        self.assertTrue(is_ntp_synchronized(native=mock_runner))
-
-        mock_runner.run.return_value.stdout = "no\n"
-        self.assertFalse(is_ntp_synchronized(native=mock_runner))
 
     def test_check_discard_support(self):
         mock_runner = MagicMock()
