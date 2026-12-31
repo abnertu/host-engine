@@ -152,7 +152,5 @@ A run can stop at each step, and the next run must be able to continue or to und
 - State in the docstring of each public name what it does, what it returns, which errors it raises and its limits. Do not repeat the signature.
 - Describe the fields of a class, its constructor parameters and its attributes as a list in the class docstring. The generator cannot read a comment.
 - Read [docs/concepts.md](docs/concepts.md) before you change errors, markers, receipts or the boundary to an adapter. It holds what several names share.
-- Keep the README example equal to `docs/assets/demo/motd.py`. The demo recorder rejects a difference.
-- Record the README GIF only with `docs/assets/demo/record.py`, from a pushed commit. Never run it automatically.
-- Read [docs/assets/demo/README.md](docs/assets/demo/README.md) before you change the example or the recorder.
+- Keep the Usage blocks of the README equal to `docs/assets/demo/motd.py`, `manifest.json` and their real output. `tests/test_readme_example.py` rejects a difference.
 - Read [docs/releases.md](docs/releases.md) before you change the release workflow or its validation gate.

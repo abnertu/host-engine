@@ -4,16 +4,12 @@ Typed Python library that makes a Linux host match a JSON manifest. It lists eac
 
 [![Validate](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fhost-engine%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
 
-![Show the adapter and its manifest, plan one change, converge, then plan no change](docs/assets/demo.gif)
-
-The recording shows the example below.
-
 ## What it does
 
 - An adapter reads the manifest, checks the host and changes only what differs.
 - `plan` lists each change before `converge` makes it.
 - A conflict stops the adapter. Its message names the path, the unit, the command or the key.
-- File writes are atomic and refuse symlinks. Diagnostics hide each secret that the adapter names.
+- A file write replaces the file in one step and refuses a symlink in its path. Diagnostics hide each secret that the adapter names.
 - `host_engine.resources` manages files, units, routes and prepared assets. It records each change in a receipt, and it removes what the declaration no longer holds.
 - The adapter owns all policy, such as each path that holds its state.
 
@@ -74,21 +70,40 @@ Write the manifest, a file that holds one JSON object:
 {"text": "Managed by host-engine.\n"}
 ```
 
-Run the adapter as root with the manifest file and a phase:
+Run the adapter as root with the manifest file and a phase. `plan` lists the changes and changes nothing:
 
 ```bash
-python motd.py manifest.json plan --color
-python motd.py manifest.json converge --verbose
+python motd.py manifest.json plan
 ```
-
-The first run prints the plan:
 
 ```text
 + /etc/motd
-Motd plan: 1 changes.
+Motd plan: 1 change, 0 unchanged.
 ```
 
-The phases are `preflight`, `plan` and `converge`. An adapter can add more. [`run_adapter_cli`](docs/reference/cli.md#run_adapter_cli) describes the exit statuses.
+`converge` makes the changes, and the next plan has none:
+
+```bash
+python motd.py manifest.json converge
+python motd.py manifest.json plan
+```
+
+```text
+Motd plan: 0 changes, 1 unchanged.
+```
+
+A conflict stops the adapter with status 1. Here another program made `/etc/motd` a symlink:
+
+```bash
+ln -sf /etc/hostname /etc/motd
+python motd.py manifest.json converge
+```
+
+```text
+Motd: symlink in managed system path: /etc/motd
+```
+
+`--verbose` also prints each unchanged resource and each native command, and `--color` colors the output. The phases are `preflight`, `plan` and `converge`. An adapter can add more. [`run_adapter_cli`](docs/reference/cli.md#run_adapter_cli) describes the exit statuses.
 
 ## Documentation
 

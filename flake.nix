@@ -102,7 +102,7 @@
                 yamllint --strict .github .yamlfmt .yamllint.yml
                 actionlint .github/workflows/*.yml
                 taplo lint *.toml .taplo.toml
-                # The demo shows this file, so its layout stays as the README has it.
+                # The README shows this file as it is, and tests/test_readme_example.py compares the two.
                 jq empty docs/assets/demo/manifest.json
                 touch "$out"
               '';
