@@ -102,6 +102,8 @@ class Intent(TypedDict):
 
 
 class Receipt(TypedDict):
+    """What an owner changed on the host, for one adapter."""
+
     version: int
     records: dict[str, FileRecord]
     # The applied restartTriggers hash of each unit that has triggers.
@@ -118,6 +120,7 @@ def digest(text: str) -> str:
 
 
 def file_key(name: str) -> str:
+    """The record key of the `environment.etc` entry `name`."""
     return f"file:{name}"
 
 

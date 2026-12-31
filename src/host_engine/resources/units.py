@@ -36,6 +36,8 @@ def withdrawn_entry(name: str) -> UnitEntry:
 
 
 class Units[R: Resources](Etc[R]):
+    """The files and units of one receipt; an adapter adds its phases."""
+
     def start_unit(self, unit: UnitEntry) -> None:
         """Enable and start a unit; a unit started now needs no trigger restart."""
         name = unit["name"]

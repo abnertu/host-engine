@@ -14,7 +14,9 @@ The adapter is the example below.
 - `plan` lists each change before `converge` makes it.
 - Each conflict stops the adapter with a diagnostic that names the path, the unit, the command or the key.
 - File writes are atomic and safe against symlinks. Command output passes through redaction.
-- The adapter owns all policy. The library has no default host path.
+- The adapter owns all policy. It names each path that holds its state.
+- `host_engine.resources` converges typed resources: files, units, routes and prepared assets. Its receipts let it withdraw what the declaration no longer holds.
+- `host_engine.output` decides color and formats each line, so that all adapters print alike.
 
 ## Install
 
@@ -90,7 +92,7 @@ The phases are `preflight`, `plan` and `converge`. An adapter can add `purge` (t
 | Document | Content |
 | --- | --- |
 | [API reference](docs/reference/api.md) | Each public name by module, generated from the docstrings |
-| [API](docs/api.md) | The errors, the subordinate ID helpers, adapter tests and the ownership boundary |
+| [API](docs/api.md) | The errors, the resources, the output, the subordinate ID helpers, adapter tests and the ownership boundary |
 | [Releases](docs/releases.md) | The validation gate of the release workflow |
 
 ## License

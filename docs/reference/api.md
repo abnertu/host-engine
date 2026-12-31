@@ -2,7 +2,7 @@
 
 # API reference
 
-Import each name from the package `host_engine`.
+Import each name from the package `host_engine`, unless its section names another.
 
 ## `base`
 
@@ -90,11 +90,17 @@ Native command runner with lossless, redacted failure diagnostics.
 
 ## `output`
 
-The output of an adapter: the color decision, the palette and each line format.
+The output of an adapter: the color decision, the palette and each line format. Import these names from `host_engine.output`.
 
 | Name | Description |
 | --- | --- |
 | `STYLES` | A constant of type `dict`. |
+| `Style` | What a style says, with its SGR parameters. |
+| `converged_line` | The counts of a phase: one above 0 stands out, a line of zeros steps back. |
+| `decorated` | Whether `stream` is a terminal that takes colors and a progress display. |
+| `plan_line` | A planned change: its marker `kind` and what it names, in one style. |
+| `result_line` | A result whose `words` have the plan style of `kind`; `rest` has none. |
+| `styled` | `text` wrapped in the SGR `style` when `color` is set. |
 
 ## `plan`
 
@@ -113,6 +119,38 @@ Shared, best-effort task presentation; callers retain ownership of work and I/O.
 | --- | --- |
 | `Progress` | One renderer for sequential/nested tasks, always separate from child I/O. |
 | `Task` | One running task line; finish it exactly once. |
+
+## `resources`
+
+Typed native resources: files, units, routes and prepared assets, with their receipts. Import these names from `host_engine.resources`.
+
+| Name | Description |
+| --- | --- |
+| `Assets` | What an operator prepares and the owner only verifies. |
+| `Check` | An address that answers while the units run. |
+| `EtcEntry` | One enabled environment.etc entry. |
+| `FileState` | The type `tuple[Content, int, int, int]`. |
+| `GroupAdapter` | The phases of one group of resources; a subclass sets its `owner`. |
+| `GroupRequest` | The group, plus the record that its `forget` phase drops. |
+| `Owner` | The project that owns the records, with the names that it gives them. |
+| `Receipt` | What an owner changed on the host, for one adapter. |
+| `Resources` | The files and units of one manifest. |
+| `Route` | A Tailscale Serve route from a tailnet HTTPS port to a local address. |
+| `UnitEntry` | An enabled unit. A drop-in is one only with triggers. |
+| `Units` | The files and units of one receipt; an adapter adds its phases. |
+| `file_key` | The record key of the `environment.etc` entry `name`. |
+| `named_units` | The units that the `key` lines of a unit file name, such as `OnFailure`. |
+| `run_group` | Run one phase of a group from the command line; return its exit status. |
+| `upgrade_action` | The pending action that restarts `unit` after an upgrade of its package. |
+
+## `resources.testing`
+
+A fake host for group tests: systemd, Tailscale Serve, curl and pacman. Import these names from `host_engine.resources.testing`.
+
+| Name | Description |
+| --- | --- |
+| `Host` | Units load files as systemd does: a unit file at `daemon-reload`, and the files in `reads` when the unit starts or reloads. |
+| `Machine` | A temporary host with the prepared assets of `manifest`. |
 
 ## `service`
 

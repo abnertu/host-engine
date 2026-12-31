@@ -11,6 +11,8 @@ from host_engine import AdapterContext, Conflict, FakeNative, FakeProcess, Files
 from host_engine.resources.assets import fingerprint
 from host_engine.resources.group import GroupAdapter
 
+__all__ = ["Host", "Machine"]
+
 
 class Host(FakeNative):
     """Units load files as systemd does: a unit file at `daemon-reload`, and

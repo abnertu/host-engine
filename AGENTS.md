@@ -1,18 +1,39 @@
 # AGENTS Instructions
 
-host-engine is a generic Python and Nix library of reconciliation primitives.
+host-engine is a generic Python and Nix library that makes a host match a declaration.
 
 ## Library contracts
 
 - Keep the library generic. Feature policy belongs to the adapter that uses it, for example the desired state of a hotspot or a firewall.
+- Keep feature names and project names out of the library. The input of `resources` states results, never steps, conditions or commands.
 - Take each host path, marker name, drop-in name and lock path as a required argument. Give it no default.
 - A missing argument then fails loudly. A default would silently write state at a new location.
+- `resources` is the exception for the paths that each Linux host with systemd and Nix has:
+  - `/etc` for an `environment.etc` entry
+  - `/etc/group`
+  - `/usr/lib/systemd/system`
+  - `/nix/store`
+- `resources` also needs pacman, and it knows the receipt name `core`. That adapter has no marker prefix.
+- Take each path and name of a project from its `Owner`.
 - Keep the runtime dependencies to the standard library and `rich`.
 - Name the path, unit, command or key in each error.
 - Never put a secret in an error. Keep the values of environment-style files out of messages.
 - Send command output through `Native` redaction.
 - Removing or renaming an export is a breaking change. Mark its commit as breaking.
 - Adapt each consumer to a breaking commit before its lock moves. A consumer locks a commit of `main`, so no version protects it.
+
+## Resources
+
+- Record the intent and the record before the native change. Clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
+- Stop at a withdrawn file that changed since the owner wrote it. An operator edit is then never lost.
+- Never print or log an adopted original. Never copy it outside `adopted/` of the state directory. It can hold secrets.
+- A receipt key and each path below `Owner.state` are a contract with deployed hosts. A change of one is a breaking change, and each consumer adapts to it.
+- Leave unchanged files and healthy units alone.
+
+## Output
+
+- Print through `output`, or through `result` and `converged` of `BaseAdapter`. Each consumer then prints the same lines.
+- Decide color only in `output.decorated`.
 
 ## Git
 
@@ -39,6 +60,7 @@ host-engine is a generic Python and Nix library of reconciliation primitives.
 - Keep throwaway tests out of the repo unless they meet the bar above.
 - `FakeNative.run` accepts the same arguments as `Native.run` and raises `Conflict` on checked failures.
 - Test subprocess diagnostics with `Native` and a patched `subprocess.run`.
+- Use `resources.testing` in a consumer test that needs a fake host. A second fake would drift from the engine.
 
 ## Validation
 

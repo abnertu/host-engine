@@ -33,6 +33,8 @@ CHECK_TIMEOUT = 10
 
 
 class GroupAdapter(Routes, AssetChecks[Group]):
+    """The phases of one group of resources; a subclass sets its `owner`."""
+
     # The path of a group file is reserved, so no declaration can adopt it.
     @property
     def unmanaged_hint(self) -> str:
@@ -53,7 +55,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
 
     @property
     def phases(self) -> dict[str, Callable[[], None]]:
-        """The extra phases of arch-switch."""
+        """The phases beyond the standard four, keyed by name."""
         return {
             "withdraw": self.withdraw_undeclared,
             "purgecheck": self.purge_check,

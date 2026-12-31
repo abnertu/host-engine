@@ -108,6 +108,6 @@ class Group(Resources):
 
 
 class GroupRequest(Group, total=False):
-    """The group, plus the record that `arch-switch --forget` drops."""
+    """The group, plus the record that its `forget` phase drops."""
 
     forget: str

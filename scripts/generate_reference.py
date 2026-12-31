@@ -5,8 +5,11 @@ import pkgutil
 import sys
 from importlib import import_module
 from pathlib import Path
+from typing import TypeAliasType
 
 import host_engine
+from host_engine import output, resources
+from host_engine.resources import testing
 
 OUTPUT = Path(__file__).parent.parent / "docs/reference"
 HEADER = "<!-- Generated from the docstrings by `just reference`. Do not edit. -->"
@@ -14,6 +17,9 @@ HEADER = "<!-- Generated from the docstrings by `just reference`. Do not edit. -
 
 def summary(value: object) -> str:
     """Return the first paragraph of a docstring as one table cell or line."""
+    if isinstance(value, TypeAliasType):
+        return f"The type `{value.__value__}`."
+
     if not (
         inspect.isroutine(value) or inspect.isclass(value) or inspect.ismodule(value)
     ):
@@ -40,6 +46,13 @@ def owner(name: str) -> str:
     raise SystemExit(f"no module defines {name}")
 
 
+def table(package: object, names: list[str]) -> list[str]:
+    """Render the names of a package as one Markdown table."""
+    rows = [f"| `{name}` | {summary(getattr(package, name))} |" for name in names]
+
+    return ["| Name | Description |", "| --- | --- |", *rows]
+
+
 def reference() -> str:
     """Render one table of public names for each module."""
     # The package loads some modules on first use, and `getmembers` in
@@ -51,19 +64,25 @@ def reference() -> str:
     for name in host_engine.__all__:
         modules.setdefault(owner(name), []).append(name)
 
+    # These have an interface of their own, which includes any name above.
+    own = {"output": output, "resources": resources, "resources.testing": testing}
+
     lines = [
         HEADER,
         "",
         "# API reference",
         "",
-        "Import each name from the package `host_engine`.",
+        "Import each name from the package `host_engine`, unless its section names another.",
     ]
-    for module, names in sorted(modules.items()):
-        lines += ["", f"## `{module}`", "", summary(getattr(host_engine, module)), ""]
-        lines += ["| Name | Description |", "| --- | --- |"]
-        lines += [
-            f"| `{name}` | {summary(getattr(host_engine, name))} |" for name in names
-        ]
+    for module in sorted(modules.keys() | own.keys()):
+        if package := own.get(module):
+            text = f"{summary(package)} Import these names from `{package.__name__}`."
+            rows = table(package, package.__all__)
+        else:
+            text = summary(getattr(host_engine, module))
+            rows = table(host_engine, modules[module])
+
+        lines += ["", f"## `{module}`", "", text, "", *rows]
 
     return "\n".join(lines) + "\n"
 

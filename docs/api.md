@@ -17,6 +17,27 @@ A pending marker records that an action started, so a later run can finish it af
 - `files.pending(action)` reports whether the marker exists.
 - Call `files.clear(action)` after the action ends.
 
+## Resources
+
+`host_engine.resources` converges a group of typed resources that Nix describes as JSON. Import its names from that package, not from its modules.
+
+- Subclass `GroupAdapter` and set `owner`. `run_group` runs the class from the command line.
+- `Owner` names the project: its state directory, its name in messages, the command that drops a record, its file name marker and its session units. No field has a default, and a wrong value raises `Conflict`.
+- Use one state directory for each owner. All adapters of the owner share it.
+- An adapter with phases of its own subclasses `Units`. It sets `owner` and `receipt_name`.
+- The adapter with the receipt name `core` has no marker prefix. A group hands a unit that `core` declares over to it.
+- The host needs pacman, which names the package of a file or a unit.
+- A receipt below the state directory records each change. An intent lets the next run complete an interrupted change.
+- A withdrawn file that changed stops the run. The message names the command that drops its record.
+
+## Output
+
+`host_engine.output` returns text, and the caller prints it.
+
+- `decorated(stream)` decides whether a stream takes colors.
+- `plan_line`, `result_line` and `converged_line` format the lines of a deployment.
+- `BaseAdapter.result` and `BaseAdapter.converged` print the last two in the color of the invocation.
+
 ## Subordinate ID ranges
 
 `inspect_subordinate_range(path, user, desired)` reports whether one public sub-ID allocation matches without changing files.
@@ -41,6 +62,10 @@ Checked failures raise `Conflict` with redacted command output.
 Use `check=False` to inspect a failed response.
 Test real subprocess diagnostics with `Native` and a patched `subprocess.run`.
 
+`host_engine.resources.testing` has a fake host for a group of resources.
+`Host` acts as systemd, Tailscale Serve, curl and pacman.
+`Machine(kind, root, manifest, reads)` runs the phases of the adapter class `kind` on a temporary root.
+
 When upgrading from 0.7.x, update adapter tests for the fake's API.
 Remove the previously ignored `env`, `timeout`, and other keyword arguments from fake calls.
 Replace `allow_failure=True` with `check=False`.
@@ -52,6 +77,6 @@ host-engine does the mechanics: safe file replacement, command execution, diagno
 
 The adapter that uses it owns all policy:
 
-- each host path, marker name, drop-in name and lock path;
+- each host path, marker name, drop-in name and lock path. `resources` knows only the paths that each host with systemd and Nix has;
 - the desired content of each file;
 - each secret value that `Native` must redact.
