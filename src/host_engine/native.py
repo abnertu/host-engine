@@ -1,4 +1,4 @@
-"""Native command runner with lossless, redacted failure diagnostics."""
+"""Run host commands with complete, redacted diagnostics."""
 
 from __future__ import annotations
 
@@ -20,14 +20,16 @@ DEFAULT_TIMEOUT = 300
 
 
 class Native:
-    """Run host commands while preserving complete diagnostics.
+    """Run commands of `/usr/bin` and capture their output.
 
-    Normal operation captures output because callers inspect stdout. On
-    failure, both streams are attached to the raised `Conflict`. Verbose
-    operation also prints each command and its complete captured streams.
+    - `verbose`: print each command and its output.
+    - `timeout`: the limit of each command in seconds.
+    - `redact`: the secret values to hide.
 
-    Every diagnostic, printed or raised, replaces each `redact` value with
-    `<redacted>`. The captured result that `run` returns is not redacted.
+    Each diagnostic, printed or raised, shows `<redacted>` in place of a
+    secret. The result that `run` returns is not redacted.
+
+    Raise `ValueError` if a value of `redact` is empty.
     """
 
     def __init__(
@@ -45,10 +47,11 @@ class Native:
         self._secrets = _longest_first(redact)
 
     def redacting(self, *values: str) -> Self:
-        """A copy that also redacts `values`; empty values are skipped.
+        """Return a copy of this runner that also redacts `values`. Empty
+        values are ignored.
 
-        The copy keeps this runner's type and settings. An adapter assigns it
-        through `BaseAdapter.native`, so its `Systemd` uses the copy too.
+        Assign the copy to `BaseAdapter.native`. The `systemd` of the adapter
+        then uses it too.
         """
         runner = copy.copy(self)
         runner._secrets = _longest_first([*self._secrets, *filter(None, values)])
@@ -56,21 +59,29 @@ class Native:
         return runner
 
     def redact(self, text: str) -> str:
-        """`text` with every configured secret replaced."""
+        """Return `text` with `<redacted>` in place of each secret."""
         for secret in self._secrets:
             text = text.replace(secret, REDACTED)
 
         return text
 
     def available(self, command: str) -> bool:
-        """Whether `/usr/bin/<command>` exists and is executable."""
+        """Return whether `/usr/bin/<command>` exists and is executable."""
         return os.access(COMMAND_DIRECTORY + command, os.X_OK)
 
     def run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
-        """Run `/usr/bin/<args[0]>` with a fixed environment from `/`.
+        """Run `/usr/bin/<args[0]>` with the other arguments. Return the
+        captured result.
 
-        Raises `Conflict` when the command cannot start, times out, or exits
-        nonzero while `check` is set.
+        The command runs in `/`. Its environment holds only `PATH=/usr/bin` and
+        `LC_ALL=C`.
+
+        Raise `Conflict` if the command cannot start or reaches the timeout. If
+        `check` is set, also raise it for an exit status other than 0. The
+        message holds the command and both output streams. A verbose runner
+        prints the streams instead.
+
+        Raise `ValueError` without an argument.
         """
         if not args:
             raise ValueError("native command is required")

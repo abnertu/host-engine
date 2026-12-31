@@ -1,4 +1,4 @@
-"""Plan output with `= ~ + ! -` markers: what converge would change, reported without changing anything."""
+"""The plan of an adapter: what `converge` would change."""
 
 from __future__ import annotations
 
@@ -17,14 +17,27 @@ PENDING_KINDS = ("~", "+")
 
 @dataclass(frozen=True)
 class Change:
-    """One planned outcome: its kind and a line that names the resource."""
+    """One line of a plan. `text` names the resource.
+
+    `kind` is one of these markers:
+
+    - `=`: no change
+    - `~`: a change
+    - `+`: an addition
+    - `!`: a conflict
+    - `-`: a skipped resource or a note
+    """
 
     kind: Kind
     text: str
 
 
 def render(changes: Iterable[Change], name: str, *, color: bool = False) -> str:
-    """One line per change, then a summary of what would be updated."""
+    """Return one line for each change, then a summary line.
+
+    The summary counts the `~` and `+` lines. `name` is the name of the adapter
+    in it.
+    """
     lines: list[str] = []
     pending = 0
     for change in changes:

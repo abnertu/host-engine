@@ -1,4 +1,5 @@
-"""Typed native resources: files, units, routes and prepared assets, with their receipts.
+"""Converge and withdraw typed resources: files, units, routes and prepared
+assets.
 
 An adapter gets the resources that Nix declares. It converges them, records
 what it changed, and withdraws what the declaration no longer holds.

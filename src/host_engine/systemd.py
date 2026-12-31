@@ -1,4 +1,4 @@
-"""Systemd unit inspection and control through `systemctl`."""
+"""Read and change systemd units through `systemctl`."""
 
 from __future__ import annotations
 
@@ -18,11 +18,11 @@ def key_values(output: str) -> dict[str, str]:
 
 
 class Systemd:
-    """`systemctl` for the system manager, or for the user manager if `user`.
+    """Units of the system manager, or of the user manager if `user` is set.
 
-    Every method runs `systemctl` through `Native.run` and raises `Conflict`
-    as it does: when the command cannot start or times out, and, except for
-    the `is_*` queries, when it exits nonzero.
+    Each method runs `systemctl` through `native`. It raises `Conflict` if the
+    command cannot start or reaches the timeout. Each method other than
+    `is_active` and `is_enabled` also raises it if the command fails.
     """
 
     def __init__(self, native: Native, user: bool = False):
@@ -41,9 +41,11 @@ class Systemd:
     def show(
         self, unit: str, properties: Sequence[str] | None = None
     ) -> dict[str, str]:
-        """The unit's properties as reported by `systemctl show`.
+        """Return the `properties` of a unit from `systemctl show`, or all of
+        them.
 
-        Raise `Conflict` if `systemctl` fails.
+        A unit that does not exist is no failure. Its `LoadState` is
+        `not-found`.
         """
         args = ["show", unit]
         if properties:
@@ -52,7 +54,10 @@ class Systemd:
         return key_values(self._systemctl(*args).stdout)
 
     def ready_unit(self, unit: str) -> dict[str, str]:
-        """The unit's state; raise `Conflict` if it is not loaded or is masked."""
+        """Return the `LoadState`, `ActiveState` and `UnitFileState` of a unit.
+
+        Raise `Conflict` if the unit is not loaded or is masked.
+        """
         state = self.show(unit, properties=UNIT_STATE)
         if state.get("LoadState") != "loaded" or state.get("UnitFileState") in MASKED:
             raise Conflict(f"required unit {unit} is missing or masked")
@@ -60,19 +65,21 @@ class Systemd:
         return state
 
     def is_active(self, unit: str) -> bool:
-        """Whether the unit is active."""
+        """Return whether the unit is active."""
         return self._succeeds("is-active", "--quiet", unit)
 
     def is_enabled(self, unit: str) -> bool:
-        """Whether the unit is enabled."""
+        """Return whether `systemctl is-enabled` accepts the unit, which
+        includes a static one.
+        """
         return self._succeeds("is-enabled", "--quiet", unit)
 
     def enable(self, unit: str, now: bool = False) -> None:
-        """Enable the unit, and start it too if `now`."""
+        """Enable the unit. With `now`, also start it."""
         self._systemctl("enable", *(["--now"] if now else []), unit)
 
     def disable(self, unit: str, now: bool = False) -> None:
-        """Disable the unit, and stop it too if `now`."""
+        """Disable the unit. With `now`, also stop it."""
         self._systemctl("disable", *(["--now"] if now else []), unit)
 
     def start(self, unit: str) -> None:
@@ -88,9 +95,9 @@ class Systemd:
         self._systemctl("restart", unit)
 
     def reload(self, unit: str) -> None:
-        """Reload the unit's configuration."""
+        """Make the unit load its configuration again, without a restart."""
         self._systemctl("reload", unit)
 
     def daemon_reload(self) -> None:
-        """Reload the manager's unit files."""
+        """Make systemd read the unit files again."""
         self._systemctl("daemon-reload")

@@ -1,4 +1,8 @@
-"""Shared, best-effort task presentation; callers retain ownership of work and I/O."""
+"""Show the progress of tasks on a terminal, or as plain lines in a log.
+
+This module loads `rich`. The package loads it on the first use of `Progress`
+or `Task`.
+"""
 
 from __future__ import annotations
 
@@ -39,7 +43,15 @@ PROGRESS_BAR_WIDTH = 60
 
 @dataclass
 class Task:
-    """One running task line; finish it exactly once."""
+    """One running task of a `Progress`. `Progress.task` and `Progress.start`
+    make it.
+
+    - `label`: the text of the line.
+    - `total`: the number of steps, or None if it is not known.
+    - `completed`: the number of completed steps.
+    - `started`: the start on the monotonic clock.
+    - `spinner`: the animation of `rich`.
+    """
 
     _owner: Progress
     label: str
@@ -50,7 +62,11 @@ class Task:
     spinner: Spinner = field(default_factory=lambda: Spinner("dots", style="cyan"))
 
     def update(self, completed: int, total: int | None = None) -> None:
-        """Report progress; values are clamped to `[0, total]`."""
+        """Set the completed steps, and `total` if given.
+
+        A value below 0 or above the total is limited to that range. A finished
+        task ignores the call.
+        """
         if self._finished:
             return
 
@@ -64,21 +80,36 @@ class Task:
         self._owner.refresh()
 
     def finish(self, status: str = "done") -> None:
-        """End the task as `done`, `skip` or `failed`; later calls do nothing."""
+        """End the task and print its last line. Later calls do nothing.
+
+        `status` is `done`, `skip` or `failed`. Any other value counts as
+        `failed`.
+        """
         if not self._finished:
             self._finished = True
             self._owner.finish_task(self, status)
 
     def external_output(self):
-        """Pause the display while a child process writes to the terminal."""
+        """Hide the display for a `with` block, as `Progress.external_output`
+        does.
+        """
         return self._owner.external_output()
 
 
 class Progress:
-    """One renderer for sequential/nested tasks, always separate from child I/O.
+    """The display of sequential or nested tasks on one stream.
 
-    Presentation failures disable the display and never replace a work result.
-    A task context records exceptions without inspecting their contents.
+    - `scope`: a label that the caller can read back. The display does not show
+      it.
+    - `verbose`: print plain lines instead of the animation.
+    - `stream`: where to write. The default is stderr.
+
+    `decorated` decides whether the stream gets the animation. Otherwise each
+    start and end of a task prints one plain line.
+
+    Use it as a context manager, which calls `close` at the end. An error of
+    the display turns it off. It never replaces the result of the work, and the
+    display shows no text of an exception.
     """
 
     def __init__(
@@ -134,7 +165,7 @@ class Progress:
                     live.stop()
 
     def active(self) -> Task | None:
-        """The innermost running task."""
+        """Return the innermost running task, or None."""
         return self._tasks[-1] if self._tasks else None
 
     def _row(
@@ -213,7 +244,9 @@ class Progress:
             live.stop()
 
     def refresh(self) -> None:
-        """Redraw the active task, or stop the display when none is shown."""
+        """Draw the active task again. Without a running task, stop the
+        display.
+        """
 
         def render() -> None:
             if not self._animated or self._suspended or self._closed or not self._tasks:
@@ -243,7 +276,10 @@ class Progress:
         self.stream.flush()
 
     def start(self, label: str, total: int | None = None) -> Task:
-        """Start a task; prefer the `task` context manager."""
+        """Start a task and return it. The caller must call `Task.finish`.
+
+        Prefer `task`, which finishes the task itself.
+        """
         task = Task(self, _clean(label), max(0, total) if total is not None else None)
         if not self._unicode:
             task.spinner = Spinner("line", style="cyan")
@@ -258,7 +294,11 @@ class Progress:
 
     @contextmanager
     def task(self, label: str, total: int | None = None) -> Generator[Task]:
-        """Run a task block; it finishes `failed` if the block raises."""
+        """Run the `with` block as a task.
+
+        The task ends as `done`, or as `failed` if the block raises. The error
+        passes through.
+        """
         task = self.start(label, total)
         try:
             yield task
@@ -269,7 +309,9 @@ class Progress:
             task.finish("done")
 
     def finish_task(self, task: Task, status: str) -> None:
-        """Print the final line of `task`; called by `Task.finish`."""
+        """Print the last line of `task`. `Task.finish` calls it, so call that
+        instead.
+        """
         status = status if status in {"done", "skip", "failed"} else "failed"
         self._safe(self._stop)
         if task in self._tasks:
@@ -283,18 +325,21 @@ class Progress:
         self.refresh()
 
     def suspend(self) -> None:
-        """Hide the display until a matching `resume`."""
+        """Hide the display until the matching `resume`. The calls can nest."""
         self._suspended += 1
         self._safe(self._stop)
 
     def resume(self) -> None:
-        """Undo one `suspend`."""
+        """End one `suspend`, and show the display again after the last one."""
         self._suspended = max(0, self._suspended - 1)
         self.refresh()
 
     @contextmanager
     def external_output(self):
-        """Yield the stream with the display hidden, for child process output."""
+        """Hide the display for the `with` block, and yield the stream.
+
+        A child process can then write to the terminal.
+        """
         self.suspend()
         try:
             yield self.stream
@@ -302,7 +347,7 @@ class Progress:
             self.resume()
 
     def close(self) -> None:
-        """Fail the unfinished tasks and stop the display."""
+        """End each running task as `failed`, and stop the display."""
         self._closed = True
         for task in reversed(self._tasks.copy()):
             task.finish("failed")

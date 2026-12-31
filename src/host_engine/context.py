@@ -1,4 +1,4 @@
-"""Invocation settings, such as `--verbose` and `--color`, that the CLI harness hands to each adapter."""
+"""How the operator invoked an adapter."""
 
 from __future__ import annotations
 
@@ -9,15 +9,18 @@ from .native import DEFAULT_TIMEOUT, Native
 
 @dataclass(frozen=True)
 class AdapterContext:
-    """How the operator invoked an adapter.
+    """The settings of one invocation.
 
-    `verbose` echoes every native command and its output. `color` lets plan
-    output use terminal colors.
+    - `verbose`: print each native command and its output.
+    - `color`: use terminal colors in the output of the adapter.
     """
 
     verbose: bool = False
     color: bool = False
 
     def native(self, *, timeout: int = DEFAULT_TIMEOUT) -> Native:
-        """A command runner that honors this invocation's verbosity."""
+        """Return a command runner with the verbosity of this invocation.
+
+        `timeout` is the limit of each command in seconds.
+        """
         return Native(verbose=self.verbose, timeout=timeout)

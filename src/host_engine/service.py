@@ -1,4 +1,6 @@
-"""Base service adapter for systemd service and identity reconciliation."""
+"""The base class of an adapter that manages one service, its account and its
+unit file.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +18,7 @@ from .native import Native
 
 
 class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
-    """Adapter specialized for single-service lifecycle, account, and unit file management."""
+    """A `BaseAdapter` with the checks and changes that one service needs."""
 
     def __init__(
         self,
@@ -31,10 +33,12 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         )
 
     def validate_file(self, key: str, mode_mask: int = 0o022) -> Path:
-        """The checked path of manifest key `key`.
+        """Return the path that the manifest declares under `key`, after a
+        check of its file.
 
-        Raise `Conflict` unless it is a single-link regular file, root-owned
-        on the host, with none of the `mode_mask` permission bits.
+        Raise `Conflict` as `path_str` does. Also raise it unless the file is
+        regular, has one link and has none of the `mode_mask` permission bits.
+        On the host itself, root must own the file.
         """
         path = self.path(key)
         if path.is_symlink() or not path.is_file():
@@ -57,11 +61,18 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         pending: Path,
         mode: int = 0o644,
     ) -> bool:
-        """Install `unit` at `path`; return whether it changed.
+        """Install the text `unit` at `path` with `mode`. Return whether it
+        changed.
 
-        `pending` is touched before the write. Raise `Conflict` if `unit` is
-        not text, if `path` is not a single-link regular file, or if an
-        existing different unit has no `receipt`, so it was never adopted.
+        The paths are real paths, not host paths below `root`. `receipt` is a
+        file that exists if the adapter adopted the unit before. `pending` is
+        created before the write, and its directory must exist.
+
+        Raise `Conflict` in these cases:
+
+        - `unit` is not text.
+        - `path` exists and is not a regular file with one link.
+        - `path` holds another text and `receipt` does not exist.
         """
         if not isinstance(unit, str):
             raise Conflict(f"unit content for {path} is not text")
@@ -93,10 +104,12 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         return True
 
     def ensure_metadata(self, path: Path, user: str, group: str, mode: int) -> None:
-        """Give `path` the owner `user:group` and `mode`.
+        """Give the real path `path` the owner `user:group` and `mode`.
 
-        Raise `OSError` if `path` cannot be stat'ed, and `Conflict` as
-        `Native.run` does when the `stat`, `chown` or `chmod` command fails.
+        The owner is checked and set only if `root` is `/`.
+
+        Raise `OSError` if `path` cannot be read. Raise `Conflict` if the
+        `stat`, `chown` or `chmod` command fails.
         """
         info = path.stat()
         desired = f"{user}:{group}"
@@ -116,11 +129,14 @@ class BaseServiceAdapter[M: Mapping[str, Any] = dict[str, Any]](BaseAdapter[M]):
         shell: str = "/usr/bin/nologin",
         create: bool = True,
     ) -> None:
-        """Verify the system account `username`, or create it if `create`.
+        """Check the system account `username`, or create it with its group.
 
-        The account must have its own group (`group`, default the user name),
-        home `home` (default `/var/lib/<username>`) and `shell`. Raise
-        `Conflict` if an existing account differs in any of them.
+        The default of `group` is the user name. The default of `home` is
+        `/var/lib/<username>`, and the directory is not created. Without
+        `create`, a missing account is no error.
+
+        Raise `Conflict` if an existing account has another primary group, home
+        or shell. Also raise it if a command fails.
         """
         group_name = group or username
         home_dir = home or f"/var/lib/{username}"

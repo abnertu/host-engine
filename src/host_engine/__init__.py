@@ -1,4 +1,8 @@
-"""Primitives for reconciling native host state against Nix-evaluated declarations."""
+"""Build adapters that make a host match a declaration that Nix evaluated.
+
+An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of
+it.
+"""
 
 from importlib.metadata import version
 from typing import TYPE_CHECKING

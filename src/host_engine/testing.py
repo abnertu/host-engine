@@ -1,4 +1,8 @@
-"""Test utilities and mock classes for adapters."""
+"""Test an adapter without a host command.
+
+To test the diagnostics of a real command, use `Native` and patch
+`subprocess.run`.
+"""
 
 from __future__ import annotations
 
@@ -8,14 +12,26 @@ from .native import COMMAND_DIRECTORY, Native
 
 
 class FakeProcess(subprocess.CompletedProcess[str]):
-    """Mock CompletedProcess return value."""
+    """The result of a fake command: its output and its exit status."""
 
     def __init__(self, stdout: str = "", stderr: str = "", returncode: int = 0):
         super().__init__(args=[], returncode=returncode, stdout=stdout, stderr=stderr)
 
 
 class FakeNative(Native):
-    """Mock runner for Native commands in adapter tests."""
+    """A `Native` that runs no command. It records each one and returns a
+    prepared result.
+
+    - `available_commands`: the commands that exist. Without any, each command
+      exists.
+    - `responses`: the result by the tuple of all arguments, such as
+      `("systemctl", "daemon-reload")`. A string is the output of a successful
+      command.
+
+    `calls` holds the arguments of each command in order. A copy from
+    `redacting` adds to the same list. A command without a response succeeds
+    without output.
+    """
 
     def __init__(
         self,
@@ -34,16 +50,20 @@ class FakeNative(Native):
                     self.responses[k] = v
 
     def available(self, command: str) -> bool:
-        """Whether `command` is in `available_commands` (all are when it is empty)."""
+        """Return whether `command` is in `available_commands`, or True if that
+        is empty.
+        """
         if not self.available_commands:
             return True
 
         return command in self.available_commands
 
     def run(self, *argv: str, check: bool = True) -> FakeProcess:
-        """Record `argv` and return its configured response.
+        """Record the command and return its response.
 
-        Raise `Conflict` on checked failures, as `Native.run` does.
+        It takes the same arguments as `Native.run`. If `check` is set, a
+        response with an exit status other than 0 raises `Conflict`, with the
+        same redacted message. Use `check=False` to read a failed response.
         """
         if not argv:
             raise ValueError("native command is required")

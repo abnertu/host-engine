@@ -1,14 +1,18 @@
-"""Standard exceptions for host-engine."""
+"""The errors that stop an adapter."""
 
 
 class Conflict(Exception):
-    """A state that needs an operator decision; deployment stops.
+    """A state that needs a decision of the operator. The deployment stops.
 
-    The message names the path, unit, command or key involved. It never holds
-    a secret: values from environment-style files stay out, and command
-    output passes through `Native` redaction.
+    `run_adapter_cli` maps it to exit status 1. The message names the path,
+    unit, command or key. It must never hold a secret, such as a value of an
+    environment-style file. `Native` redacts the command output in its
+    messages.
     """
 
 
 class NotReady(Exception):
-    """Required operator-owned configuration has never been prepared."""
+    """The operator never completed the preparation of an optional adapter.
+
+    `run_adapter_cli` maps it to exit status 20.
+    """

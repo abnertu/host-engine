@@ -1,5 +1,7 @@
 # pyright: standard
-"""A fake host for group tests: systemd, Tailscale Serve, curl and pacman."""
+"""A fake host for the tests of a group: systemd, Tailscale Serve, curl and
+pacman.
+"""
 
 import collections
 import copy
@@ -15,8 +17,26 @@ __all__ = ["Host", "Machine"]
 
 
 class Host(FakeNative):
-    """Units load files as systemd does: a unit file at `daemon-reload`, and
-    the files in `reads` when the unit starts or reloads."""
+    """A `FakeNative` that acts as the host below `root`.
+
+    A unit loads files as in systemd: its unit file at `daemon-reload`, and the
+    files that `reads` lists when it starts or reloads. Another command needs a
+    method with its name in a subclass, with `_` for `-`.
+
+    A test can read and set these attributes:
+
+    - `enabled`: the enabled units.
+    - `running`: the texts that each running unit loaded, its unit file first.
+    - `loaded`: the unit files that systemd knows.
+    - `starts`: how many times each unit started.
+    - `absent`: the units that systemd does not find.
+    - `serve`: the target of each Tailscale Serve port.
+    - `other_serve`: other parts of the Serve status, such as a route of a
+      service.
+    - `tailscale_down`: whether Tailscale fails.
+    - `silent`: the addresses that do not answer curl.
+    - `owners`: the pacman package that owns each path.
+    """
 
     def __init__(self, root: Path, reads: dict[str, list[str]]):
         super().__init__()
@@ -37,13 +57,23 @@ class Host(FakeNative):
         self.owners: dict[str, str] = {}
 
     def text(self, name: str) -> str | None:
+        """Return the text of the host path `name`, or None if it does not
+        exist.
+        """
         path = self.root / name.lstrip("/")
+
         return path.read_text() if path.exists() else None
 
     def files(self, unit: str) -> list[str | None]:
+        """Return the texts of the files that `unit` reads."""
         return [self.text(name) for name in self.reads.get(unit, [])]
 
     def run(self, *args, check=True, **kwargs):
+        """Record the command and run the method with its name.
+
+        Raise `Conflict` if the command fails and `check` is set. Other keyword
+        arguments are ignored.
+        """
         self.calls.append(args)
         handler = getattr(self, args[0].replace("-", "_"))
         code, out = handler(*args[1:])
@@ -53,6 +83,7 @@ class Host(FakeNative):
         return FakeProcess(stdout=out, returncode=code)
 
     def systemctl(self, *args):
+        """Act as `systemctl`. Return the exit status and the output."""
         verb, *units = [a for a in args if not a.startswith("--")]
         if verb == "daemon-reload":
             directory = self.root / "etc/systemd/system"
@@ -81,6 +112,9 @@ class Host(FakeNative):
         return 0, ""
 
     def query(self, verb, name):
+        """Answer the `systemctl` verbs `show`, `is-enabled` and `is-active`
+        for a unit.
+        """
         enabled, active = name in self.enabled, name in self.running
         if verb == "is-enabled":
             return int(not enabled), ""
@@ -96,6 +130,7 @@ class Host(FakeNative):
         )
 
     def tailscale(self, _serve, *args):
+        """Act as `tailscale serve`. Return the exit status and the output."""
         if self.tailscale_down:
             return 1, ""
 
@@ -119,9 +154,11 @@ class Host(FakeNative):
         return 0, ""
 
     def curl(self, *args):
+        """Act as curl. Return 22 for an address in `silent`, or else 0."""
         return (22 if args[-1] in self.silent else 0), ""
 
     def pacman(self, query, name):
+        """Act as `pacman` for one query. Each package has the version 1.0."""
         owner = self.owners.get(name)
         if query == "-Qqo":
             return (0, owner) if owner else (1, "")
@@ -130,9 +167,16 @@ class Host(FakeNative):
 
 
 class Machine:
-    """A temporary host with the prepared assets of `manifest`.
+    """A temporary host with the prepared assets of `manifest`, and the phases
+    of its group.
 
-    `kind` is the adapter class of the consumer, with its owner.
+    - `kind`: the adapter class of the consumer, which sets `owner`.
+    - `root`: an empty directory.
+    - `manifest`: the manifest of the group, with `assets`.
+    - `reads`: the files that each unit reads, as in `Host`.
+
+    The attribute `host` is the `Host`. `context` is the context of each
+    adapter.
     """
 
     def __init__(
@@ -161,6 +205,9 @@ class Machine:
         self.context = AdapterContext()
 
     def prepare(self, name: str, text: str) -> Path:
+        """Write the host path `name` with `text`, as an operator does. Return
+        its real path.
+        """
         path = self.root / name.lstrip("/")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
@@ -168,11 +215,18 @@ class Machine:
         return path
 
     def adapter(self, manifest):
+        """Return a new adapter for `manifest` on this host."""
         files = Files(self.root, (os.getuid(), os.getgid()))
+
         return self.kind(copy.deepcopy(manifest), files, self.host, self.context)
 
     def deploy(self, manifest):
-        """The phases of one deployment; False when the group is not ready."""
+        """Run the phases of one deployment. Return False if the group is not
+        ready.
+
+        They are `preflight`, `withdraw` and, if the manifest has units,
+        `converge`. Each phase gets a new adapter, as on a real host.
+        """
         if not self.adapter(manifest).preflight():
             return False
 
@@ -183,11 +237,17 @@ class Machine:
         return True
 
     def uninstall(self, manifest):
+        """Run `purgecheck` and `purge`."""
         self.adapter(manifest).purge_check()
         self.adapter(manifest).purge()
 
     def native_state(self):
-        """What the host runs and holds, without the records of the owner."""
+        """Return what the host holds and runs, without the records of the
+        owner.
+
+        Compare two results to prove that a second run or a withdrawal changes
+        nothing else.
+        """
         etc = self.root / "etc"
         state = self.root / self.kind.owner.state.lstrip("/")
 

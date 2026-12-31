@@ -1,8 +1,8 @@
-"""A receipt: what the owner wrote, and the originals it replaced.
+"""Record what an owner changed on a host.
 
-The receipt is the only proof that a native resource belongs to the owner. Each
-change writes an intent first, then the change, then the receipt, then clears
-the intent, so an interrupted run can complete its record.
+The receipt is the only proof that a resource belongs to the owner. Each change
+writes an intent, makes the change, writes the record, and then clears the
+intent. So the next run can complete the record of an interrupted run.
 """
 
 from __future__ import annotations
@@ -20,22 +20,36 @@ VERSION = 1
 
 @dataclass(frozen=True)
 class Owner:
-    """The project that owns the records, with the names that it gives them.
+    """The project that owns the records, with the paths and names that it
+    gives them.
 
-    Each owner has one state directory, and its adapters share it. No field has
-    a default: a default would write state at a place that the project does not
-    know.
+    Each owner has one state directory, and all its adapters share it.
+
+    - `state`: the host directory of the receipts, intents, markers and saved
+      originals.
+    - `name`: the name in messages, such as `as before NAME`.
+    - `forget`: the command that drops a record. A message shows it with the
+      record key.
+    - `marker`: a text in file names. A file with it belongs to the owner, also
+      without a record.
+    - `session_units`: the units that carry the deploying session, such as a
+      network service. A withdrawal does not restart one, because that can end
+      the session. A purge stops them last.
+
+    No field has a default. A default would write state at a place that the
+    project does not know.
+
+    Raise `Conflict` if a value would misplace or misjudge state:
+
+    - `state` is not an absolute path with at least two parts.
+    - `name`, `forget` or `marker` is empty.
+    - `session_units` is not a frozenset.
     """
 
-    # The host directory of the receipts, intents, markers and originals.
     state: str
-    # The name in messages, such as `as before NAME`.
     name: str
-    # The command that drops a record: `FORGET RECORD`.
     forget: str
-    # A file with this text in its name is the owner's, also without a record.
     marker: str
-    # Units that carry the deploying session; purge stops them last.
     session_units: frozenset[str]
 
     def __post_init__(self) -> None:
@@ -58,7 +72,19 @@ class Owner:
 
 
 class FileRecord(TypedDict):
-    """A file that the owner wrote, with the state it left."""
+    """A file that the owner wrote, with the state that it left.
+
+    - `kind`: always `file`.
+    - `name`: the name of the entry below `/etc`.
+    - `path`: the host path.
+    - `sha256`: the digest of the bytes, or of the target of a link.
+    - `mode`, `uid` and `gid`: the mode in octal digits, and the owner.
+    - `unit`: the unit that the file belongs to, or None. A withdrawal stops
+      the unit or reloads systemd.
+    - `dropin`: whether the file is a drop-in of that unit, not the whole unit.
+    - `original`: the host path of the saved original, or None if the owner
+      created the file.
+    """
 
     kind: Literal["file"]
     name: str
@@ -67,18 +93,17 @@ class FileRecord(TypedDict):
     mode: str
     uid: int
     gid: int
-    # The unit of a unit file or drop-in, which a withdrawal reloads or stops.
     unit: str | None
     dropin: bool
-    # The adopted original to restore on withdrawal; None when the owner created it.
     original: str | None
 
 
 class Original(TypedDict):
     """The file that an adoption replaced. It can hold secrets: never print it.
 
-    It holds `text` when its bytes are UTF-8, `base64` otherwise, or the
-    `target` of a symlink.
+    It has exactly one of `text`, `base64` for bytes that are not UTF-8, and
+    `target` for a symlink. `package` and `version` name the pacman package
+    that owned the file. `date` is the day of the adoption.
     """
 
     path: str
@@ -94,7 +119,9 @@ class Original(TypedDict):
 
 
 class Intent(TypedDict):
-    """A change that started: a write of `record`, or a withdrawal of `key`."""
+    """A change that started: a `write` of `record`, or a `withdraw` of the
+    record `key`.
+    """
 
     op: Literal["write", "withdraw"]
     key: str
@@ -102,25 +129,31 @@ class Intent(TypedDict):
 
 
 class Receipt(TypedDict):
-    """What an owner changed on the host, for one adapter."""
+    """What an owner changed on the host, for one adapter.
+
+    - `version`: the format of the receipt.
+    - `records`: the written files by record key.
+    - `triggers`: the applied restart hash of each unit that has restart
+      triggers.
+    - `reloads`: the applied reload hash of each unit that has reload triggers.
+    - `state`: other changed state by `<kind>:<name>`, such as a unit or a
+      route. A subclass adds its own kinds.
+    """
 
     version: int
     records: dict[str, FileRecord]
-    # The applied restartTriggers hash of each unit that has triggers.
     triggers: dict[str, str]
-    # The applied reloadTriggers hash of each unit that has them.
     reloads: dict[str, str]
-    # Runtime state that the owner changed, keyed kind:name: repository, group,
-    # capability, sysctl, module and grub-password.
     state: dict[str, dict[str, Any]]
 
 
 def digest(text: str) -> str:
+    """Return the SHA-256 digest of `text` in hexadecimal digits."""
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 def file_key(name: str) -> str:
-    """The record key of the `environment.etc` entry `name`."""
+    """Return the record key of the entry `name` below `/etc`."""
     return f"file:{name}"
 
 
@@ -160,4 +193,5 @@ def load_receipt(files: Files, name: str) -> Receipt | None:
 
 
 def save_json(files: Files, name: str, value: object) -> None:
+    """Write `value` as JSON to the host path `name`, with mode 0600."""
     files.write(name, json.dumps(value, indent=2, sort_keys=True) + "\n", 0o600)

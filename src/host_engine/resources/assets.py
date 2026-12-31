@@ -27,10 +27,14 @@ def fingerprint(path: Path) -> str:
 
 
 class AssetChecks[R: Resources](Units[R]):
-    def selected(self, assets: Assets) -> bool:
-        """Whether the selector exists.
+    """The checks of the assets that an operator prepares."""
 
-        Raise `Conflict` if it points anywhere else than declared.
+    def selected(self, assets: Assets) -> bool:
+        """Return whether the selector link exists, which means that the
+        preparation completed.
+
+        Raise `Conflict` if the path holds anything other than the declared
+        link.
         """
         name = assets["selector"]["path"]
         selector = self.files.path(name, symlink_leaf=True)
@@ -44,7 +48,9 @@ class AssetChecks[R: Resources](Units[R]):
         return True
 
     def check_assets(self, assets: Assets) -> None:
-        """Raise `Conflict` unless each asset is there and as declared."""
+        """Raise `Conflict` unless each prepared file exists and matches the
+        declaration.
+        """
         for file in assets["files"]:
             self.require_asset(file["path"])
             if (
@@ -59,11 +65,17 @@ class AssetChecks[R: Resources](Units[R]):
             self.check_stamp(file)
 
     def require_asset(self, name: str) -> None:
+        """Raise `Conflict` unless the host path `name` is a regular file."""
         # The selector exists here, so the assets were prepared once.
         if not self.files.path(name).is_file():
             raise Conflict(f"prepared assets are incomplete: {name} is missing")
 
     def check_stamp(self, file: StampedFile) -> None:
+        """Raise `Conflict` unless the receipt of a prepared file matches it.
+
+        The receipt holds the declared lines, then the fingerprint of the file.
+        It has the owner of `files` and mode 0644.
+        """
         self.require_asset(file["path"])
         stamp = [*file["lines"], fingerprint(self.files.path(file["path"]))]
         expected = "".join(f"{line}\n" for line in stamp)

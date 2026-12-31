@@ -1,4 +1,4 @@
-"""One group of resources: its phases and their order."""
+"""Converge and withdraw one group of resources from the command line."""
 
 from __future__ import annotations
 
@@ -33,11 +33,22 @@ CHECK_TIMEOUT = 10
 
 
 class GroupAdapter(Routes, AssetChecks[Group]):
-    """The phases of one group of resources; a subclass sets its `owner`."""
+    """The phases of one group of resources that Nix describes in one manifest.
 
-    # The path of a group file is reserved, so no declaration can adopt it.
+    A subclass sets `owner`, and `run_group` runs it. The manifest is a
+    `GroupRequest`. Its group name gives the receipt name `group-<name>` and
+    the prefixes of the markers and records.
+
+    Beside `preflight`, `plan`, `converge` and `purge`, it has the phases
+    `withdraw`, `purgecheck` and `forget`.
+    """
+
     @property
     def unmanaged_hint(self) -> str:
+        """What a message tells the operator to do about an unmanaged file.
+
+        The path of a group file is reserved, so no declaration can adopt it.
+        """
         return "move it away, then deploy again"
 
     def __init__(
@@ -55,7 +66,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
 
     @property
     def phases(self) -> dict[str, Callable[[], None]]:
-        """The phases beyond the standard four, keyed by name."""
+        """The phases `withdraw`, `purgecheck` and `forget` with their methods."""
         return {
             "withdraw": self.withdraw_undeclared,
             "purgecheck": self.purge_check,
@@ -63,7 +74,12 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         }
 
     def forget(self) -> None:
-        """Drop one record and its original; leave the native state as it is."""
+        """Drop the record that the manifest names under `forget`, with its
+        saved original.
+
+        The resource stays on the host as it is, and the owner no longer
+        manages it. Raise `Conflict` if the record does not exist.
+        """
         record = cast("GroupRequest", self.desired).get("forget", "")
         key = record.removeprefix(self.forget_prefix)
         if key in self.records:
@@ -78,14 +94,15 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         )
 
     def recorded_before(self) -> bool:
-        """Whether an earlier deployment changed anything for this group."""
+        """Return whether an earlier run changed anything for this group."""
         return bool(self.records or self.state_records or self.intent())
 
     def preflight(self) -> bool:
-        """Whether the group can converge, or has nothing to prepare.
+        """Return whether the group is prepared. It changes nothing.
 
-        Return False while preparation never completed. Raise `Conflict` at
-        wrong assets and at native state that is not the owner's.
+        A group without assets needs no preparation. Raise `Conflict` for
+        assets that do not match, and for a file or a route that belongs to
+        another owner.
         """
         assets = self.desired["assets"]
         if assets is not None:
@@ -105,7 +122,7 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         return True
 
     def check_native(self) -> None:
-        """Raise `Conflict` if a command or packaged unit is missing."""
+        """Raise `Conflict` if a needed command or a packaged unit is missing."""
         commands = {"systemctl"}
         if self.desired["checks"]:
             commands.add("curl")
@@ -122,24 +139,37 @@ class GroupAdapter(Routes, AssetChecks[Group]):
                 self.ready_unit(unit["name"])
 
     def purge_check(self) -> None:
-        """Check every record for drift before purge changes anything."""
+        """Raise `Conflict` if a recorded file changed. Run it before `purge`."""
         self.check_etc(converging=False, purge=True)
 
     def withdraw_undeclared(self) -> None:
-        """Withdraw each record that the group no longer declares."""
+        """Withdraw each resource that the group no longer declares.
+
+        Raise `Conflict` before the first withdrawal if a file changed since
+        the owner wrote it.
+        """
         self.recover_intent()
         self.check_etc(converging=False)
         self.withdraw_all(purge=False)
 
     def purge(self) -> None:
-        """Withdraw every record. Prepared assets and packages stay."""
+        """Withdraw each recorded resource. Prepared assets and packages stay.
+
+        Raise `Conflict` before the first withdrawal if a file changed since
+        the owner wrote it.
+        """
         self.recover_intent()
         self.purge_check()
         self.withdraw_all(purge=True)
         print(f"{self.desired['label']} withdrawn; prepared assets were kept.")
 
     def withdraw_all(self, *, purge: bool) -> None:
-        """Withdraw in the opposite order of `converge`: routes, units, files."""
+        """Withdraw routes, then units, then files: the opposite order of
+        `converge`.
+
+        With `purge`, withdraw also what the group still declares. It does no
+        check. Use `withdraw_undeclared` or `purge` instead.
+        """
         units = [] if purge else self.desired["units"]
         self.withdraw_routes(purge=purge)
 
@@ -160,9 +190,11 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         self.forget_withdrawn_units({unit["name"]: unit for unit in units})
 
     def hand_over(self, declared: set[str]) -> None:
-        """Leave the restart or reload of a unit that core declares now to core.
+        """Leave the restart or reload of a withdrawn unit to core, if core now
+        declares it.
 
         Core writes its files later, so the unit must not restart without them.
+        `declared` holds the units that the group still declares.
         """
         core = set(self.desired["coreUnits"])
         for action, names in (
@@ -176,6 +208,12 @@ class GroupAdapter(Routes, AssetChecks[Group]):
                 self.record_applied(withdrawn_entry(name))
 
     def converge(self) -> None:
+        """Converge the files, the units and the routes, and wait until each
+        check answers.
+
+        Raise `NotReady` if the preparation never completed. Raise `Conflict`
+        if a resource belongs to another owner or does not converge.
+        """
         if not self.preflight():
             raise NotReady("preparation never completed")
 
@@ -198,7 +236,11 @@ class GroupAdapter(Routes, AssetChecks[Group]):
         self.converged(self.desired["label"], self.updates)
 
     def await_answer(self, check: Check) -> None:
-        """Raise `Conflict` unless the address answers within its tries."""
+        """Request the address of `check` until it answers.
+
+        A service can load for a while, so it tries several times. Raise
+        `Conflict` after the last try.
+        """
         for attempt in range(1, CHECK_TRIES + 1):
             try:
                 self.run(
@@ -220,7 +262,12 @@ class GroupAdapter(Routes, AssetChecks[Group]):
                 time.sleep(CHECK_DELAY)
 
     def plan(self) -> list[Change]:
-        """What withdraw and converge would change; nothing is changed."""
+        """Return what `withdraw` and `converge` would change, without a
+        change.
+
+        Raise as `preflight` does, and `NotReady` if the preparation never
+        completed.
+        """
         if not self.preflight():
             raise NotReady("preparation never completed")
 
@@ -247,7 +294,12 @@ def manifest_label() -> str:
 
 
 def run_group(adapter: type[GroupAdapter]) -> int:
-    """Run one phase of a group from the command line; return its exit status."""
+    """Run one phase of a group from the command line. Return its exit status.
+
+    `adapter` is the subclass that sets `owner`. The arguments and the exit
+    status are those of `run_adapter_cli`, with `allow_skip`. The label of the
+    manifest names the group in messages.
+    """
     return run_adapter_cli(
         lambda desired, context: adapter(
             validate(GroupRequest, desired, "group manifest"), context=context

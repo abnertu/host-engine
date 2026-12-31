@@ -1,4 +1,4 @@
-"""Converge, restart and withdraw systemd units."""
+"""Converge, restart and withdraw systemd units together with their files."""
 
 from __future__ import annotations
 
@@ -36,10 +36,38 @@ def withdrawn_entry(name: str) -> UnitEntry:
 
 
 class Units[R: Resources](Etc[R]):
-    """The files and units of one receipt; an adapter adds its phases."""
+    """The files and units of one receipt, for an adapter with phases of its
+    own.
+
+    A subclass sets `owner` and `receipt_name`. The class attributes keep two
+    adapters of one owner apart:
+
+    - `receipt_name`: the name of the receipt file. `core` is reserved for the
+      one adapter without a marker prefix. A group hands over a unit that core
+      declares.
+    - `marker_prefix`: the start of each marker name of this adapter.
+    - `forget_prefix`: the start of each record key in the command that drops a
+      record.
+
+    A `converge` calls the methods in this order:
+
+    1. `recover_intent`, then `check_etc`.
+    2. `write_entry` for each file.
+    3. `reload_systemd`.
+    4. `start_unit` for each unit to start.
+    5. `restart_units`.
+
+    The constructor raises `Conflict` if the class sets no `owner`. The host
+    needs pacman, which names the package of a file or a unit.
+    """
 
     def start_unit(self, unit: UnitEntry) -> None:
-        """Enable and start a unit; a unit started now needs no trigger restart."""
+        """Enable and start a unit.
+
+        For a packaged unit, it first records the enabled and active state,
+        which a withdrawal restores. A unit that starts now needs no restart
+        for its triggers. Raise `Conflict` as `converge_unit` does.
+        """
         name = unit["name"]
         running = self.systemctl_ok("is-active", "--quiet", name)
         key = f"unit:{name}"
@@ -57,25 +85,31 @@ class Units[R: Resources](Etc[R]):
             self.settle(unit)
 
     def unit_text(self, name: str) -> str:
-        """The declared text of the whole unit file of `name`."""
+        """Return the declared text of the whole unit file of `name`, or an
+        empty string.
+        """
         authored = self.unit_file(name)
 
         return content_text(self.desired_content(authored)) if authored else ""
 
     def before_network(self, name: str) -> bool:
-        """Whether an authored unit runs before the network, as a packet filter does.
+        """Return whether an authored unit runs before the network, as a packet
+        filter does.
 
-        systemd reserves network-pre.target for units that must act first.
+        Such a unit names `network-pre.target` in `Before=`.
         """
         return "network-pre.target" in named_units(self.unit_text(name), "Before")
 
     def start_before_withdrawal(self) -> None:
-        """Start each new unit that runs before the network, with the files it needs.
+        """Start each new unit that runs before the network, with the files
+        that it needs.
 
-        A renamed packet filter is then active before its old unit stops. If it
-        does not start, the deployment stops here and the old filter stays. The
-        unit that its OnFailure= names comes too, with its files: the run can
-        stop after this point, and the next boot then needs the fallback.
+        Call it before a withdrawal. A renamed packet filter is then active
+        before its old unit stops. It also writes the unit that `OnFailure=`
+        names, because the next boot can need it.
+
+        Raise `Conflict` if the new unit does not start. The old filter then
+        stays active.
         """
         old = self.withdrawn_filters()
         for unit in self.desired["units"]:
@@ -113,7 +147,9 @@ class Units[R: Resources](Etc[R]):
                 raise Conflict(f"{error}; {', '.join(old)} stays") from error
 
     def withdrawn_filters(self) -> list[str]:
-        """The running units that this deployment withdraws and that filter packets."""
+        """Return the running units that filter packets and that this
+        deployment withdraws.
+        """
         filters: list[str] = []
         for record in self.withdrawn():
             unit, current = record["unit"], self.state(record["path"])
@@ -130,31 +166,32 @@ class Units[R: Resources](Etc[R]):
         return filters
 
     def stop_failed_filter(self, name: str, fallbacks: set[str]) -> None:
-        """Take back a new packet filter that did not start beside a running old one.
+        """Stop a new packet filter that did not start while the old one still
+        runs.
 
-        Its fallback drops each new connection, also after each boot while the
-        unit is enabled. The stop of the fallback removes its table. The files
-        and their records stay, so the next deployment tries again.
+        Its fallback drops each new connection, also after a boot while the
+        unit is enabled. So the fallbacks stop too. The files and records stay,
+        and the next deployment tries again.
         """
         self.systemd.disable(name, now=True)
         for fallback in sorted(fallbacks):
             self.systemd.stop(fallback)
 
     def reload_systemd(self) -> None:
+        """Run `daemon-reload` if a unit file or a drop-in changed."""
         if self.pending("units"):
             self.systemd.daemon_reload()
             self.clear("units")
             self.actions += 1
 
     def restart_units(self) -> None:
-        """Restart or reload running units whose file, triggers or package changed.
+        """Restart or reload each running unit whose files, triggers or package
+        changed.
 
-        A restart also applies changed reload triggers. Record the applied
-        hashes and clear the markers before a restart: systemd finishes a
-        restart job even when it ends the session that runs the deployment,
-        such as SSH over Tailscale, so a rerun must not restart again. The
-        invocation marker tells a rerun whether systemd took the job. A
-        restart that fails stays pending.
+        A restart also applies changed reload triggers. The applied hashes are
+        saved before the restart, because a restart can end the session that
+        runs the deployment. A marker lets the next run see whether systemd
+        took the restart. A restart that fails stays pending.
         """
         declared = {unit["name"]: unit for unit in self.desired["units"]}
         for name, unit in declared.items():
@@ -188,7 +225,11 @@ class Units[R: Resources](Etc[R]):
         self.forget_withdrawn_units(declared)
 
     def restart_and_settle(self, unit: UnitEntry) -> None:
-        """Settle before restarting and restore the reason if the command fails."""
+        """Restart one unit, with its hashes recorded before the restart.
+
+        If the restart fails, the reasons to restart are restored, and the
+        `Conflict` passes through.
+        """
         name = unit["name"]
         triggers = self.receipt["triggers"].get(name)
         reloads = self.receipt["reloads"].get(name)
@@ -225,13 +266,17 @@ class Units[R: Resources](Etc[R]):
         self.clear(invocation_action(name))
 
     def invocation(self, name: str) -> str:
-        """The InvocationID of the present or last run of `name`."""
+        """Return the systemd `InvocationID` of the present or last run of
+        `name`.
+        """
         props = self.systemd.show(name, properties=["InvocationID"])
 
         return props.get("InvocationID", "")
 
     def lost_restart(self, name: str) -> bool:
-        """Whether an earlier run settled `name` and stopped before its restart."""
+        """Return whether an earlier run recorded a restart of `name` that
+        systemd never did.
+        """
         action = invocation_action(name)
         if not self.pending(action):
             return False
@@ -239,7 +284,9 @@ class Units[R: Resources](Etc[R]):
         return self.files.read(self.marker(action)) == self.invocation(name)
 
     def forget_withdrawn_units(self, declared: dict[str, UnitEntry]) -> None:
-        """Withdrawn units keep no hashes and have nothing left to restart or reload."""
+        """Drop the hashes and the markers of each unit that is not in
+        `declared`.
+        """
         for name in set(self.receipt["triggers"]) | set(self.receipt["reloads"]):
             if name not in declared:
                 self.apply("triggers", name, None)
@@ -258,7 +305,9 @@ class Units[R: Resources](Etc[R]):
         self.clear(invocation_action(unit["name"]))
 
     def record_applied(self, unit: UnitEntry) -> None:
-        """Record the hashes of `unit` and clear the reasons to restart or reload it."""
+        """Record the hashes of `unit`, and clear its restart, reload and
+        upgrade markers.
+        """
         name = unit["name"]
         self.apply("triggers", name, unit["triggers"])
         self.apply("reloads", name, unit["reloads"])
@@ -269,12 +318,17 @@ class Units[R: Resources](Etc[R]):
     def changed(
         self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
     ) -> bool:
+        """Return whether the hash `wanted` of `name` is set and differs from
+        the applied one.
+        """
         return wanted is not None and self.receipt[kind].get(name) != wanted
 
     def apply(
         self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
     ) -> None:
-        """Record the applied trigger hash of `name`, or drop it without triggers."""
+        """Record `wanted` as the applied hash of `name`, or drop the hash if
+        it is None.
+        """
         applied = self.receipt[kind]
         if applied.get(name) == wanted:
             return
@@ -287,10 +341,11 @@ class Units[R: Resources](Etc[R]):
         self.save_receipt()
 
     def stopping_triggers(self, name: str) -> list[str] | None:
-        """The units that a restart of `name` must stop, or None for a plain restart.
+        """Return the units that a restart of `name` must stop, or None for a
+        plain restart.
 
-        systemd refuses to restart an Accept=no socket while its service
-        runs. An Accept=yes socket restarts and keeps its connections.
+        systemd refuses to restart a socket with `Accept=no` while its service
+        runs. A socket with `Accept=yes` restarts and keeps its connections.
         """
         if not name.endswith(".socket"):
             return None
@@ -302,6 +357,11 @@ class Units[R: Resources](Etc[R]):
         return props.get("Triggers", "").split()
 
     def restart_unit(self, name: str) -> None:
+        """Restart `name`. For a socket, first stop the units that it triggers,
+        then start them again.
+
+        Prefer `restart_and_settle`, which also records the applied hashes.
+        """
         triggered = self.stopping_triggers(name)
         if triggered is None:
             self.systemd.restart(name)
@@ -321,7 +381,11 @@ class Units[R: Resources](Etc[R]):
         self.start_socket(name, active)
 
     def saved_triggered(self, name: str) -> list[str] | None:
-        """The units that an interrupted socket restart still has to start."""
+        """Return the units that an interrupted socket restart still has to
+        start, or None.
+
+        Raise `Conflict` if the marker is not valid.
+        """
         text = self.files.read(self.marker(restart_action(name))).strip()
         if not text:
             return None
@@ -339,12 +403,15 @@ class Units[R: Resources](Etc[R]):
         return cast(list[str], saved)
 
     def start_socket(self, name: str, triggered: list[str]) -> None:
+        """Start the socket `name`, then the units `triggered`."""
         self.systemd.start(name)
         for unit in triggered:
             self.systemd.start(unit)
 
     def upgraded(self, unit: UnitEntry) -> bool:
-        """Whether the package of `unit` changed since its upgrade marker."""
+        """Return whether the package of `unit` changed since its upgrade
+        marker.
+        """
         package = unit["package"]
         action = upgrade_action(unit["name"])
         if package is None or not unit["restartIfChanged"] or not self.pending(action):
@@ -355,7 +422,9 @@ class Units[R: Resources](Etc[R]):
         return before != self.package_version(package, unit["name"])
 
     def plan_restart(self, unit: UnitEntry) -> list[Change]:
-        """The start, enable and restart changes of one unit."""
+        """Return the changes of one declared unit: enable, start, restart or
+        reload.
+        """
         name = unit["name"]
         authored = self.unit_file(name)
         if authored is not None and self.state(authored["path"]) is None:
@@ -390,11 +459,12 @@ class Units[R: Resources](Etc[R]):
         return changes
 
     def plan_takeover(self, unit: UnitEntry) -> list[Change]:
-        """The start of a packaged unit that its earlier owner stops first.
+        """Return the start of a packaged unit that its earlier owner stops
+        first.
 
-        Core and each group converge apart, and one owner declares a unit at a
-        time. So another owner that still has a record of it withdraws the unit
-        in the same deployment, before this owner converges.
+        Core and each group converge apart, and only one of them declares a
+        unit at a time. An adapter that still has a record of the unit
+        withdraws it in the same deployment.
         """
         name = unit["name"]
         if not unit["start"] or not self.packaged(name):
@@ -434,7 +504,10 @@ class Units[R: Resources](Etc[R]):
         return []
 
     def restart_reason(self, unit: UnitEntry, authored: EtcEntry | None) -> str | None:
-        """Why convergence restarts a running unit, or None."""
+        """Return why convergence restarts a running unit, or None.
+
+        `authored` is the entry of its whole unit file, or None.
+        """
         name = unit["name"]
         if self.pending(restart_action(name)) or self.lost_restart(name):
             return "pending"
@@ -454,7 +527,11 @@ class Units[R: Resources](Etc[R]):
         return None
 
     def reload_reason(self, unit: UnitEntry, authored: EtcEntry | None) -> str | None:
-        """Why convergence reloads a running unit that it does not restart, or None."""
+        """Return why convergence reloads a running unit that it does not
+        restart, or None.
+
+        `authored` is the entry of its whole unit file, or None.
+        """
         name = unit["name"]
         if self.pending(reload_action(name)):
             return "pending"
@@ -471,6 +548,7 @@ class Units[R: Resources](Etc[R]):
         return None
 
     def restart_label(self, name: str) -> str:
+        """Return the words of a plan line for a restart of `name`."""
         triggered = self.stopping_triggers(name) or []
         if any(self.systemctl_ok("is-active", "--quiet", unit) for unit in triggered):
             return f"restart {name} and its service"
@@ -478,7 +556,12 @@ class Units[R: Resources](Etc[R]):
         return f"restart {name}"
 
     def purge_units(self, network: bool) -> None:
-        """Disable the authored units of one group; restore its packaged units."""
+        """Disable the authored units, and restore the packaged ones.
+
+        `network` selects the units in `Owner.session_units`, or else all other
+        units. Purge the session units last, because their stop can end the
+        session.
+        """
         d = self.desired
         for unit in d["units"]:
             name = unit["name"]
@@ -495,7 +578,7 @@ class Units[R: Resources](Etc[R]):
                 self.restore_unit(key)
 
     def unit_file(self, name: str) -> EtcEntry | None:
-        """The declared entry of the whole unit file of `name`, or None."""
+        """Return the declared entry of the whole unit file of `name`, or None."""
         return next(
             (
                 entry
@@ -506,11 +589,17 @@ class Units[R: Resources](Etc[R]):
         )
 
     def packaged(self, name: str) -> bool:
-        """Whether a package supplies the whole unit file of `name`."""
+        """Return whether the declaration has no whole unit file of `name`, so
+        a package supplies it.
+        """
         return self.unit_file(name) is None
 
     def unit_changes(self, key: str) -> list[str]:
-        """The systemctl verbs that return a packaged unit to its state before the owner."""
+        """Return the verbs `disable` and `stop` that restore the recorded
+        state of a packaged unit.
+
+        `key` is the record key `unit:<name>`.
+        """
         record = self.state_records[key]
         name = record["name"]
         verbs: list[str] = []
@@ -523,6 +612,9 @@ class Units[R: Resources](Etc[R]):
         return verbs
 
     def restore_unit(self, key: str) -> None:
+        """Return a packaged unit to its state before the owner, and drop its
+        record.
+        """
         name = self.state_records[key]["name"]
         for verb in self.unit_changes(key):
             if verb == "disable":
@@ -541,7 +633,7 @@ class Units[R: Resources](Etc[R]):
         self.drop_state(key)
 
     def withdraw_units(self) -> None:
-        """Return each withdrawn packaged unit to its state before the owner."""
+        """Restore each packaged unit that the manifest no longer starts."""
         declared = {unit["name"] for unit in self.desired["units"] if unit["start"]}
         for key in self.state_withdrawn("unit", declared, purge=False):
             self.restore_unit(key)
@@ -549,9 +641,10 @@ class Units[R: Resources](Etc[R]):
     def plan_withdrawn_units(
         self, handed: frozenset[str] = frozenset()
     ) -> list[Change]:
-        """The changes of the withdrawn units, in the order that they happen.
+        """Return the changes of the withdrawn units, in the order that they
+        happen.
 
-        Core restarts or reloads the `handed` units.
+        `handed` holds the units that core restarts or reloads later.
         """
 
         def when(name: str) -> str:
@@ -585,7 +678,9 @@ class Units[R: Resources](Etc[R]):
         ]
 
     def ran_before(self, name: str) -> bool:
-        """Whether a withdrawn unit ran before the owner, so it stays active."""
+        """Return whether a withdrawn unit ran before the owner, so it stays
+        active.
+        """
         # An authored unit file stops before it goes away.
         authored = any(
             record["unit"] == name and not record["dropin"]
@@ -598,11 +693,15 @@ class Units[R: Resources](Etc[R]):
         return not authored and before["active"]
 
     def keeps_running(self, name: str) -> bool:
-        """Whether a withdrawn unit runs and its withdrawal does not stop it."""
+        """Return whether a withdrawn unit runs and its withdrawal does not
+        stop it.
+        """
         return self.ran_before(name) and self.systemctl_ok("is-active", "--quiet", name)
 
     def marked_units(self, action: str) -> set[str]:
-        """The units with a pending `action`, such as `reload-`."""
+        """Return the units with a pending marker that starts with `action`,
+        such as `reload-`.
+        """
         prefix = f"{self.marker_prefix}{action}"
 
         return {
@@ -611,9 +710,11 @@ class Units[R: Resources](Etc[R]):
         }
 
     def reloads_withdrawn(self, declared: set[str]) -> list[str]:
-        """The withdrawn units with reload triggers that keep running.
+        """Return the withdrawn units to reload: they have reload triggers and
+        keep running.
 
-        A unit that restarts needs no reload.
+        `declared` holds the names of the declared units. A unit that restarts
+        needs no reload.
         """
         names = self.receipt["reloads"].keys() | self.marked_units(reload_action(""))
         restarts = set(self.restarts_withdrawn(declared)) - self.owner.session_units
@@ -625,7 +726,11 @@ class Units[R: Resources](Etc[R]):
         ]
 
     def restarts_withdrawn(self, declared: set[str]) -> list[str]:
-        """The withdrawn units with restart triggers that keep running."""
+        """Return the withdrawn units to restart: they have restart triggers
+        and keep running.
+
+        `declared` holds the names of the declared units.
+        """
         names = self.receipt["triggers"].keys() | self.marked_units(restart_action(""))
         names |= set(
             filter(self.lost_restart, self.marked_units(invocation_action("")))
@@ -639,11 +744,12 @@ class Units[R: Resources](Etc[R]):
         ]
 
     def restart_withdrawn(self, declared: set[str]) -> None:
-        """Restart each withdrawn unit that keeps running, after its files went.
+        """Restart each withdrawn unit that keeps running, after its files
+        went.
 
-        It then drops the configuration that the owner withdrew. The restart of a
-        session unit can end the session and with it the run, before the
-        optional modules and the home. So the operator restarts that one.
+        The unit then drops the withdrawn configuration. A session unit is not
+        restarted, because that can end the session. A result line tells the
+        operator.
         """
         for name in self.restarts_withdrawn(declared):
             if name in self.owner.session_units:
@@ -661,10 +767,10 @@ class Units[R: Resources](Etc[R]):
             self.result("+", "restarted", f" {name}, as before {self.owner.name}")
 
     def reload_withdrawn(self, declared: set[str]) -> None:
-        """Reload each withdrawn unit that keeps running, after its files went.
+        """Reload each withdrawn unit with reload triggers that keeps running,
+        after its files went.
 
-        It then drops the configuration that the owner withdrew. A unit without
-        reload triggers is never reloaded.
+        The unit then drops the withdrawn configuration.
         """
         for name in self.reloads_withdrawn(declared):
             # As in restart_units: a run that stops here can declare it again.

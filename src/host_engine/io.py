@@ -1,4 +1,9 @@
-"""High-security POSIX directory traversal and atomic file operations."""
+"""Read and replace one file by its real path, without a root or a manifest.
+
+Each function that takes a path opens it from `/`, one directory at a time, and follows no
+symlink. It then works relative to the open directory. So a directory that
+another process replaces cannot redirect the change.
+"""
 
 from __future__ import annotations
 
@@ -66,10 +71,15 @@ def regular_file(
     encoding: str | None = None,
     preserve_newlines: bool = False,
 ):
-    """Open `name` under the directory descriptor `parent` without following
-    symlinks; yield the stream and its status.
+    """Open the file `name` in the open directory `parent`. Yield the stream
+    and its status.
 
-    Raise `Conflict` unless it is a regular file with one link.
+    `parent` is a directory descriptor. `encoding` is the text encoding, and
+    None selects the one of the locale. `preserve_newlines` turns newline
+    translation off.
+
+    Raise `Conflict` unless `name` is a regular file with one link. Raise
+    `OSError` if it cannot be opened, also because it is a symlink.
     """
     fd = os.open(
         name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=parent
@@ -92,7 +102,12 @@ def regular_file(
 
 
 def read_managed(path: Path) -> str:
-    """The text of `path`, read without following symlinks, or an empty string."""
+    """Return the text of `path`, or an empty string if it does not exist.
+
+    Raise `Conflict` for a relative path, a path with `..`, or a directory that
+    is a symlink. Also raise it for a file that is not regular or has hard
+    links. Raise `OSError` if the file itself is a symlink.
+    """
     try:
         with (
             directory_fd(path.parent) as parent,
@@ -104,10 +119,13 @@ def read_managed(path: Path) -> str:
 
 
 def ensure_directory(path: Path, *, mode: int, uid: int, gid: int) -> None:
-    """Create `path` if needed and give it `mode`, `uid` and `gid`.
+    """Create the directory `path` with its parents. Give it `mode`, `uid` and
+    `gid`.
 
-    Raise `Conflict` if a path component is not a directory or cannot be
-    created, or if the directory belongs to another user.
+    A new parent gets mode 0755 and the owner of the process.
+
+    Raise `Conflict` if a component is not a directory or cannot be created. A
+    process that is not root also raises it for a directory of another user.
     """
     with directory_fd(path, create=True) as fd:
         info = os.fstat(fd)
@@ -126,9 +144,9 @@ def ensure_directory(path: Path, *, mode: int, uid: int, gid: int) -> None:
 def remove_managed_file(
     path: Path, before_change: Callable[[], None] | None = None
 ) -> bool:
-    """Remove the regular file `path`; return whether it existed.
+    """Remove the regular file `path`. Return whether it existed.
 
-    `before_change` runs just before the removal.
+    `before_change` runs just before the removal. Raise as `read_managed` does.
     """
     try:
         with directory_fd(path.parent) as parent:
@@ -157,12 +175,19 @@ def atomic_write(
     encoding: str | None = None,
     preserve_newlines: bool = False,
 ) -> bool:
-    """Replace `path` atomically with `content`; return whether it changed.
+    """Replace `path` atomically with `content`. Return whether it changed.
 
-    `before_change` runs just before the first mutation. Raise `Conflict`
-    if the existing file has an unexpected owner, type or link count.
-    `encoding` selects comparison and write encoding; None uses the process locale.
-    `preserve_newlines` disables newline translation for comparison and writes.
+    A file with the same content, mode and owner is not written. Missing
+    directories are created with mode 0755.
+
+    - `mode`, `uid` and `gid` apply to the new file. The default owner is root.
+    - `before_change` runs just before the replacement.
+    - `encoding` applies to the comparison and to the write. None selects the
+      one of the locale.
+    - `preserve_newlines` turns newline translation off for both.
+
+    Raise as `read_managed` does. A process that is not root raises `Conflict`
+    for a file of another user. It raises `OSError` if it cannot set the owner.
     """
     with directory_fd(path.parent, create=True) as parent:
         try:

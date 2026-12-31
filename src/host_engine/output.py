@@ -1,6 +1,8 @@
-"""The output of an adapter: the color decision, the palette and each line format.
+"""Format the output of an adapter: the color decision, the palette and each
+line.
 
-It uses the standard library only. Its functions return text; the caller prints it.
+The functions return text, and the caller prints it. The module needs only the
+standard library. `STYLES` holds the style of each change kind.
 """
 
 from __future__ import annotations
@@ -21,10 +23,10 @@ __all__ = [
 
 
 class Style(StrEnum):
-    """What a style says, with its SGR parameters.
+    """The meaning of a style, with its SGR parameters.
 
-    Only base colors, bold and dim: the theme of the terminal decides the
-    shade. A style never replaces a word or a marker.
+    It uses only base colors, bold and dim, so the theme of the terminal
+    decides the shade. A style never replaces a word or a marker.
     """
 
     GOOD = "32"
@@ -46,10 +48,14 @@ STYLES: dict[str, Style] = {
 
 
 def decorated(stream: IO[str], *, verbose: bool = False) -> bool:
-    """Whether `stream` is a terminal that takes colors and a progress display.
+    """Return whether `stream` takes colors and a progress display.
 
-    Verbose output, a dumb, unset or empty `TERM`, `NO_COLOR` and `CI` turn
-    them off.
+    It must be a terminal. These settings turn colors off:
+
+    - `verbose`
+    - `TERM` that is `dumb`, empty or not set
+    - `NO_COLOR`, with any value
+    - `CI` that is not empty
     """
     return (
         stream.isatty()
@@ -61,28 +67,40 @@ def decorated(stream: IO[str], *, verbose: bool = False) -> bool:
 
 
 def styled(text: str, style: str, *, color: bool) -> str:
-    """`text` wrapped in the SGR `style` when `color` is set.
+    """Return `text` in the SGR style `style` if `color` is set, or else
+    unchanged.
 
-    A caller with more than one line splits them, or one style spans them all.
+    Style each line apart. Otherwise one style spans all lines.
     """
     return f"\033[{style}m{text}\033[0m" if color else text
 
 
 def plan_line(kind: str, text: str, *, color: bool) -> str:
-    """A planned change: its marker `kind` and what it names, in one style."""
+    """Return the line of a planned change: the marker `kind` and `text` in one
+    style.
+
+    `kind` is a key of `STYLES`. Another value raises `KeyError`.
+    """
     return styled(f"{kind} {text}", STYLES[kind], color=color)
 
 
 def result_line(kind: str, words: str, rest: str = "", *, color: bool) -> str:
-    """A result whose `words` have the plan style of `kind`; `rest` has none.
+    """Return a result line: `words` in the plan style of `kind`, then `rest`
+    without a style.
 
-    `+` marks an applied change, `-` what the operator must know or do.
+    Use `+` for an applied change and `-` for what the operator must know or
+    do. The marker itself is not in the line. `kind` is a key of `STYLES`.
+    Another value raises `KeyError`.
     """
     return styled(words, STYLES[kind], color=color) + rest
 
 
 def converged_line(label: str, updates: int, actions: int, *, color: bool) -> str:
-    """The counts of a phase: one above 0 stands out, a line of zeros steps back."""
+    """Return the line with the counts of the phase `label`.
+
+    `updates` counts files and `actions` counts runtime actions. A count above
+    0 is bold. A line with two zeros is dim.
+    """
     files, runtime = (
         styled(str(count), Style.STRONG, color=color and count > 0)
         for count in (updates, actions)

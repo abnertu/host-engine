@@ -1,4 +1,4 @@
-"""TOML serialization and parsing utilities using standard library tomllib."""
+"""Read and write TOML with the standard library only."""
 
 from __future__ import annotations
 
@@ -83,7 +83,15 @@ def _dump_table(data: dict[str, Any], path: list[str]) -> list[str]:
 
 
 def dump_toml(data: dict[str, Any]) -> str:
-    """Serialize a dictionary to a TOML formatted string."""
+    """Return `data` as TOML text.
+
+    In each table, plain keys come first, then tables, then arrays of tables.
+    Comments and the layout of an earlier file are not kept.
+
+    It supports strings, integers, finite floats, Booleans, lists and
+    dictionaries. Raise `TypeError` for another type. Of the control characters
+    in a string, it escapes only newline, carriage return and tab.
+    """
     lines = _dump_table(data, [])
     res = "\n".join(lines)
 
@@ -91,7 +99,10 @@ def dump_toml(data: dict[str, Any]) -> str:
 
 
 def parse_toml(content: str | bytes) -> dict[str, Any]:
-    """Parse TOML content from a string or bytes."""
+    """Return the tables of TOML text. Bytes must be UTF-8.
+
+    Raise `ValueError` for text that is not valid TOML or not UTF-8.
+    """
     if isinstance(content, bytes):
         content = content.decode("utf-8")
 

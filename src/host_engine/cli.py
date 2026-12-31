@@ -1,8 +1,8 @@
-"""Command-line harness for privileged native adapters.
+"""The command line of an adapter: `ADAPTER MANIFEST PHASE [--verbose]
+[--color]`.
 
-An adapter runs as `adapter MANIFEST PHASE [--verbose] [--color]`. The harness
-validates the invocation, loads the manifest, builds the adapter and maps the
-phase outcome to an exit status.
+The phases are `preflight`, `plan` and `converge`. An adapter adds `purge`
+through `Purgeable`, and more phases through `ExtraPhases`.
 """
 
 from __future__ import annotations
@@ -29,37 +29,44 @@ USAGE = "MANIFEST PHASE [--verbose] [--color]"
 
 @runtime_checkable
 class Adapter(Protocol):
-    """The phases that every adapter implements."""
+    """The phases that each adapter has. `BaseAdapter` implements them."""
 
     def preflight(self) -> bool | None:
-        """Check prerequisites; `False` means an optional adapter is not ready."""
+        """Check prerequisites. `False` means that an optional adapter is not
+        ready.
+        """
         ...
 
     def plan(self) -> list[Change]:
-        """Report what `converge` would change."""
+        """Return what `converge` would change, without a change."""
         ...
 
     def converge(self) -> None:
-        """Reconcile host state with the manifest."""
+        """Make the host match the manifest."""
         ...
 
 
 @runtime_checkable
 class Purgeable(Protocol):
-    """An adapter that can withdraw the state it manages."""
+    """An adapter with the phase `purge`."""
 
     def purge(self) -> None:
-        """Remove the managed state."""
+        """Withdraw the state that the adapter manages."""
         ...
 
 
 @runtime_checkable
 class ExtraPhases(Protocol):
-    """An adapter with phases beyond the standard four, keyed by name."""
+    """An adapter with phases beyond `preflight`, `plan`, `converge` and
+    `purge`.
+    """
 
     @property
     def phases(self) -> Mapping[str, Callable[[], None]]:
-        """Each extra phase name and the callable that runs it."""
+        """The function of each extra phase by its name.
+
+        The command line accepts only a name that is a Python identifier.
+        """
         ...
 
 
@@ -167,11 +174,29 @@ def run_adapter_cli(
     require_root: bool = True,
     argv: Sequence[str] | None = None,
 ) -> int:
-    """Run one adapter phase from the command line and return its exit status.
+    """Run one phase from the command line. Return the exit status.
 
-    `plan` prints the adapter's changes and fails when one is a conflict.
-    `preflight` returning `False` exits with `OPTIONAL_NOT_READY` when
-    `allow_skip` is set; `NotReady` always does.
+    - `factory` makes the adapter from the manifest and the context.
+    - `name` is the name of the adapter in messages.
+    - `allow_skip` makes a `preflight` that returns `False` exit with 20.
+    - `require_root` stops a process that is not root.
+    - `argv` replaces the arguments of the process.
+
+    The exit status is one of these:
+
+    - 0: the phase completed.
+    - 1: the phase raised `Conflict`, `OSError`, `ValueError` or `KeyError`, or
+      the plan holds a `!` line.
+    - 20: the phase raised `NotReady`, or `allow_skip` applies.
+
+    A diagnostic goes to stderr. During `plan`, a `Conflict` goes to stdout as
+    a `!` line.
+
+    An error before the phase starts is raised, not returned as a status. Raise
+    `Conflict` for a wrong command line, a process that is not root, a manifest
+    that is not a JSON object, or an unknown phase. An unreadable manifest
+    raises `OSError` or `ValueError`. An error of `factory` also passes
+    through.
     """
     invocation = parse_invocation(
         sys.argv[1:] if argv is None else argv, name, require_root=require_root

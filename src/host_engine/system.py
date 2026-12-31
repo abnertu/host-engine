@@ -1,7 +1,20 @@
-"""Linux system primitives: hostname, timezone, NTP, discard support and subordinate ID ranges.
+"""Read and change the subordinate ID ranges of an account in `/etc/subuid` and
+`/etc/subgid`.
 
-Each helper that takes a `Native` runs its command through it and raises
-`Conflict` as `Native.run` does when the command fails.
+These rules apply to each function that takes a `path`:
+
+- The account can have at most one allocation. `aliases` holds other owner
+  names of the same account, such as its numeric UID. The caller must supply
+  them.
+- A range has the integers `start` and `count`, both above 0. Its last ID is at
+  most 4,294,967,294.
+- A line of the file has fewer than 1,024 bytes. Its numbers are decimal,
+  without a leading zero.
+- Allocations of other accounts are valid if no two ranges overlap.
+
+The functions raise `Conflict` if the file, the account or an argument breaks a
+rule. They also raise it for a file that is a symlink, has hard links or cannot
+be read.
 """
 
 from __future__ import annotations
@@ -119,7 +132,7 @@ def check_discard_support(native: Native) -> bool:
 
 
 def ranges_overlap(left: dict[str, int], right: dict[str, int]) -> bool:
-    """Return whether two [start, start + count) ranges overlap."""
+    """Return whether two ranges with `start` and `count` share an ID."""
     left_end = left["start"] + left["count"] - 1
     right_end = right["start"] + right["count"] - 1
 
@@ -281,11 +294,10 @@ def _subordinate_state(
 def subordinate_allocation(
     path: Path | str, user: str, *, aliases: tuple[str, ...] = ()
 ) -> dict[str, int] | None:
-    """Return the one allocation of `user` or an explicit alias, or None.
+    """Return the allocation of `user` in the file `path`, or None without one.
 
-    Raise `Conflict` for unsafe paths, malformed or overlapping allocations,
-    invalid accounts or aliases, and duplicate allocations for the account.
-    It changes no file.
+    It changes no file. A missing file has no allocation. Raise `Conflict` by
+    the rules of the module.
     """
     file = Path(path)
     owners = _owners(file, user, aliases)
@@ -301,11 +313,10 @@ def inspect_subordinate_range(
     *,
     aliases: tuple[str, ...] = (),
 ) -> bool:
-    """Return whether one allocation matches, without creating or changing files.
+    """Return whether the allocation of `user` in the file `path` is `desired`.
 
-    Raise `Conflict` for unsafe paths, malformed or overlapping allocations,
-    duplicate allocations for `user` and explicit owner aliases, or overlap
-    with the desired range. Callers supply any numeric native identity aliases.
+    It changes no file. Raise `Conflict` by the rules of the module, and if
+    `desired` overlaps the range of another account.
     """
     _, allocation = _subordinate_state(Path(path), user, desired, aliases)
     value = {"start": desired["start"], "count": desired["count"]}
@@ -322,11 +333,14 @@ def ensure_subordinate_range(
     *,
     aliases: tuple[str, ...] = (),
 ) -> None:
-    """Give `user` the `desired` range in a subuid or subgid file.
+    """Give `user` the range `desired` in the file `path`.
 
-    Raise `Conflict` for unsafe or conflicting allocations and as
-    `atomic_write` does. Ownership defaults to the effective user and group.
-    Explicit owner aliases identify the same account; preserve existing aliases.
+    An existing allocation of the account is replaced in its place, with its
+    owner name. The file gets mode 0644, `uid` and `gid`. Their defaults are
+    the effective user and group of the process.
+
+    Raise `Conflict` as `inspect_subordinate_range` does, before a write. Also
+    raise as `atomic_write` does.
     """
     file = Path(path)
     lines, allocation = _subordinate_state(file, user, desired, aliases)
@@ -359,12 +373,15 @@ def remove_subordinate_range(
     *,
     aliases: tuple[str, ...] = (),
 ) -> bool:
-    """Remove the `desired` allocation of `user`; return whether the file changed.
+    """Remove the range `desired` of `user` from the file `path`. Return
+    whether it changed.
 
-    Return False without a write when the account has no allocation. Raise
-    `Conflict` for a drifted allocation, for the validation errors of
-    `subordinate_allocation`, and as `atomic_write` does. Ownership defaults
-    to the effective user and group, as `ensure_subordinate_range` does.
+    Without an allocation of the account, it writes nothing. After the last
+    allocation goes, an empty file stays. `uid` and `gid` apply as in
+    `ensure_subordinate_range`.
+
+    Raise `Conflict` by the rules of the module, and if the allocation is not
+    `desired`. Also raise as `atomic_write` does.
     """
     file = Path(path)
     owners = _owners(file, user, aliases)

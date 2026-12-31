@@ -1,4 +1,4 @@
-"""Inter-process locking operations."""
+"""Let only one process do an operation at a time."""
 
 from __future__ import annotations
 
@@ -21,10 +21,15 @@ def operation_lock(
 ):
     """Hold an exclusive lock on the file `path` for the `with` block.
 
-    With `timeout` 0 the lock is tried once; with a positive `timeout` it is
-    polled until then; with `None` it is polled without limit. Raise
-    `Conflict` if another process holds it, or if the lock file is not a
-    regular file owned by this user.
+    The file and its directories are created if they are missing. The file
+    stays after the block. `label` names the operation in messages.
+
+    `timeout` is the time in seconds to wait for another process. With 0 or
+    `None`, the lock is tried once.
+
+    Raise `Conflict` if another process still holds the lock. Also raise it if
+    `path` is not a regular file, or if a process that is not root finds a file
+    of another user. Raise `OSError` if `path` is a symlink.
     """
     lock_path = Path(path)
     lock_path.parent.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,8 @@ from host_engine.resources.store import Store
 
 
 class Site(TypedDict):
+    """The handlers of one address in the Tailscale Serve status."""
+
     Handlers: dict[str, dict[str, str]]
 
 
@@ -51,8 +53,12 @@ def parse_routes(text: str) -> set[Served]:
 
 
 class Routes(Store[Group]):
+    """The Tailscale Serve routes of one receipt."""
+
     def served(self) -> set[Served] | None:
-        """The current routes, or None while Tailscale does not answer."""
+        """Return the current routes, or None if Tailscale is missing or does
+        not answer.
+        """
         if not self.native.available("tailscale"):
             return None
 
@@ -61,7 +67,9 @@ class Routes(Store[Group]):
         return parse_routes(query.stdout) if query.returncode == 0 else None
 
     def withdrawn_routes(self, *, purge: bool = False) -> list[str]:
-        """The keys of the recorded routes that the group no longer declares."""
+        """Return the keys of the recorded routes that the group no longer
+        declares, or all on `purge`.
+        """
         declared = [] if purge else self.desired["serve"]
 
         return [
@@ -72,9 +80,10 @@ class Routes(Store[Group]):
         ]
 
     def missing_routes(self, served: set[Served]) -> list[Route]:
-        """The declared routes that Tailscale does not serve.
+        """Return the declared routes that `served` does not hold.
 
-        Raise `Conflict` if one is missing beside a route that is not the owner's.
+        Raise `Conflict` if a route is missing and another owner already uses
+        Tailscale Serve.
         """
         missing = [
             route
@@ -94,11 +103,18 @@ class Routes(Store[Group]):
         return missing
 
     def check_routes(self) -> None:
-        """Raise `Conflict` at a foreign route, when Tailscale already answers."""
+        """Raise `Conflict` as `missing_routes` does. Without an answer of
+        Tailscale, check nothing.
+        """
         if self.desired["serve"] and (served := self.served()) is not None:
             self.missing_routes(served)
 
     def converge_routes(self) -> None:
+        """Record and add each missing route.
+
+        Raise `Conflict` if Tailscale does not answer, or if another owner
+        already uses Tailscale Serve.
+        """
         for route in self.desired["serve"]:
             served = self.served()
             if served is None:
@@ -114,6 +130,9 @@ class Routes(Store[Group]):
                 self.serve(route)
 
     def serve(self, route: Route) -> None:
+        """Add one route and check that Tailscale serves it. Raise `Conflict`
+        if it does not.
+        """
         port, target = route["port"], route["target"]
         self.run("tailscale", "serve", "--bg", f"--https={port}", target)
         self.actions += 1
@@ -123,6 +142,12 @@ class Routes(Store[Group]):
         self.result("+", "added", f" the Tailscale Serve route on port {port}")
 
     def withdraw_routes(self, *, purge: bool = False) -> None:
+        """Remove each route that the group no longer declares, or all on
+        `purge`, with its record.
+
+        Raise `Conflict` if Tailscale does not answer. The message names the
+        command that drops the record.
+        """
         for key in self.withdrawn_routes(purge=purge):
             record = self.state_records[key]
             served = self.served()
@@ -145,6 +170,7 @@ class Routes(Store[Group]):
             self.drop_state(key)
 
     def plan_routes(self) -> list[Change]:
+        """Return the changes of the routes."""
         changes = [
             Change(
                 "~",

@@ -1,4 +1,4 @@
-"""Check a Nix-generated manifest against the adapter's TypedDict schema."""
+"""Check a manifest from Nix against the `TypedDict` that the adapter expects."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ from .exceptions import Conflict
 
 
 def validate[T](schema: type[T], data: Any, name: str = "manifest") -> T:
-    """Return `data` typed as `schema` if its top-level keys match exactly.
+    """Return `data` as the type `schema` if its keys match exactly.
 
-    A missing or unknown key means Nix and the adapter disagree about the
-    manifest, so deployment stops before reading any value: raise `Conflict`
-    naming each such key, or if `data` is not an object.
+    `schema` is a `TypedDict`. The check covers the top-level keys only, not
+    the types of the values. `name` names the manifest in the message.
+
+    Raise `Conflict` if `data` is not an object, or if a key is missing or
+    unknown. The message names each such key. The adapter then stops before it
+    reads a value that Nix and the adapter understand differently.
     """
     if not isinstance(data, dict):
         raise Conflict(f"{name} is not a JSON object")

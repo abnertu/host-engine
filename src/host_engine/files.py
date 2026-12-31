@@ -1,4 +1,6 @@
-"""Safe file ownership, atomic replacement and configuration parsing."""
+"""Read and replace files below a root, and parse the configuration files of a
+host.
+"""
 
 from __future__ import annotations
 
@@ -19,11 +21,14 @@ SHELL_EXPANSION = ("$", "`", "\\")
 
 
 def assignments(text: str, *, source: str) -> dict[str, str]:
-    """Parse an environment-style file without evaluating shell syntax.
+    """Parse an environment-style file. It evaluates no shell syntax.
 
-    Each line is blank, a comment or one `KEY=value` with a single word value.
-    Errors name `source`, the line and the key, never the value, which can
-    hold a secret.
+    Each line is blank, a comment, or one `KEY=value` with at most one word. A
+    key has uppercase letters, digits and underscores.
+
+    Raise `Conflict` for any other line, a duplicate key, or a value with `$`,
+    a backquote or a backslash. The message names `source`, the line and the
+    key. It never holds the value, which can be a secret.
     """
     result: dict[str, str] = {}
     for number, line in enumerate(text.splitlines(), start=1):
@@ -50,10 +55,12 @@ def assignments(text: str, *, source: str) -> dict[str, str]:
 
 
 def replace_keys(text: str, desired: dict[str, str], *, source: str) -> str:
-    """Set the `desired` keys of an environment-style file and keep all else.
+    """Return the environment-style `text` with the `desired` keys set.
 
-    Existing assignments are replaced in place; missing keys are appended.
-    Raise `Conflict` as `assignments` does if any line is invalid.
+    An existing assignment is replaced in its place, together with a comment on
+    its line. A missing key goes to the end. Other lines stay as they are.
+
+    Raise `Conflict` as `assignments` does, also for a line of another owner.
     """
     assignments(text, source=source)  # Validate unowned lines too.
     remaining = dict(desired)
@@ -79,12 +86,15 @@ def replace_keys(text: str, desired: dict[str, str], *, source: str) -> str:
 
 
 def locale_gen(text: str, locales: list[str], *, block: str, source: str) -> str:
-    """Add locales to a locale.gen text inside the managed block named `block`.
+    """Return the `locale.gen` text with `locales` in a managed block.
 
-    The block is delimited by `# BEGIN <block>` and `# END <block>`; entries
-    outside it are validated and kept as the operator wrote them. Raise
-    `Conflict` on a duplicate, unmatched or unterminated block, or an entry
-    that is not `<locale> <charset>`.
+    `# BEGIN <block>` and `# END <block>` delimit the block, which goes to the
+    end. Each locale gets the character set UTF-8. A locale that is enabled
+    outside the block is not added again. The lines outside the block stay as
+    they are.
+
+    Raise `Conflict` for a duplicate, unmatched or unterminated block. Also
+    raise it for an entry outside the block that is not `<locale> <charset>`.
     """
     begin, end = f"# BEGIN {block}", f"# END {block}"
     outside: list[str] = []
@@ -126,10 +136,10 @@ def locale_gen(text: str, locales: list[str], *, block: str, source: str) -> str
 
 
 def ini(text: str, *, source: str) -> dict[tuple[str, str], str]:
-    """Parse a systemd-style INI file into `(section, key)` pairs.
+    """Parse a systemd-style INI file into values by `(section, key)`.
 
-    Raise `Conflict` on a duplicate key, a key outside a section, or a
-    continuation line.
+    Raise `Conflict` for a duplicate key, a key outside a section, or a line
+    that continues. So a systemd list that repeats its key is not supported.
     """
     section: str | None = None
     result: dict[tuple[str, str], str] = {}
@@ -165,10 +175,18 @@ SYSTEMD_BASES = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
 
 
 class Files:
-    """Owned files under `root`, written atomically with a fixed identity.
+    """Files below `root`, replaced atomically and with a fixed owner.
 
-    `pending_template` names pending-marker files: a host path that contains
-    `{action}`. Marker operations fail while no template is set.
+    - `root`: the directory that stands for `/`. Each method takes a host path.
+    - `identity`: the UID and GID of each written file. Each existing directory
+      on a path must belong to this UID.
+    - `pending_template`: the host path of the pending markers. It must contain
+      `{action}`. The marker methods need it.
+
+    A pending marker is a file that records a started action. A later run then
+    finishes the action after a failure.
+
+    Raise `Conflict` if `pending_template` lacks `{action}`.
     """
 
     def __init__(
@@ -188,22 +206,27 @@ class Files:
         self.pending_template = pending_template
 
     def with_pending_template(self, template: str) -> Files:
-        """A copy of these files that uses `template` for pending markers.
+        """Return a copy of these files with `template` for the pending
+        markers.
 
         Raise `Conflict` if `template` lacks `{action}`.
         """
         return type(self)(self.root, self.identity, pending_template=template)
 
     def system_name(self, path: Path) -> str:
-        """The host path that a root-relative path stands for, for diagnostics."""
+        """Return the host path of a path below `root`, for a message."""
         return "/" + str(path.relative_to(self.root))
 
     def path(self, name: str, symlink_leaf: bool = False) -> Path:
-        """The checked path under `root` for host path `name`.
+        """Return the checked path below `root` of the host path `name`.
 
-        Raise `Conflict` on traversal, a symlink in the path (the leaf only if
-        `symlink_leaf`), or an unsafe ancestor: not a directory, not owned by this
-        identity, or writable by group or others.
+        The path need not exist. `symlink_leaf` permits a symlink as the last
+        component.
+
+        Raise `Conflict` for a path that is relative or has `..`, for a symlink
+        in it, or for an unsafe directory. A directory is unsafe if another
+        user than the identity owns it, or if its group or others can write to
+        it.
         """
         relative = Path(name)
         if not relative.is_absolute() or ".." in relative.parts:
@@ -260,10 +283,10 @@ class Files:
             )
 
     def read(self, name: str) -> str:
-        """The text of `name`, or an empty string if it does not exist.
+        """Return the text of `name`, or an empty string if it does not exist.
 
-        Raise `Conflict` if the path is unsafe (see `path`), not a regular
-        file, or not valid text.
+        Raise `Conflict` as `path` does, or if it is not a regular file with
+        valid text.
         """
         path = self.path(name)
         if not path.exists():
@@ -278,7 +301,7 @@ class Files:
             raise Conflict(f"configuration is not valid text: {name}") from None
 
     def matches(self, name: str, text: str, mode: int = 0o644) -> bool:
-        """Whether `name` holds `text` with `mode` and this identity.
+        """Return whether `name` holds `text`, with `mode` and the identity.
 
         Raise `Conflict` as `read` does.
         """
@@ -296,8 +319,9 @@ class Files:
         )
 
     def write(self, name: str, text: str, mode: int = 0o644) -> bool:
-        """Replace `name` atomically with `text`; return whether it changed.
+        """Replace `name` atomically with `text`. Return whether it changed.
 
+        A file that matches is not written. Missing directories are created.
         Raise `Conflict` as `read` does.
         """
         if self.matches(name, text, mode):
@@ -324,10 +348,11 @@ class Files:
         return True
 
     def read_bytes(self, name: str) -> bytes | None:
-        """The bytes of regular file `name`, or None if nothing is there.
+        """Return the bytes of the regular file `name`, or None if nothing is
+        there.
 
-        Raise `Conflict` if the path is unsafe (see `path`) or the leaf is a
-        link, a directory or another non-file. It never follows the leaf.
+        Raise `Conflict` as `path` does, or if `name` is a symlink, a directory
+        or another special file.
         """
         path = self.path(name, symlink_leaf=True)
         if not os.path.lexists(path):
@@ -339,9 +364,10 @@ class Files:
         return path.read_bytes()
 
     def read_link(self, name: str) -> str | None:
-        """The target of symlink `name`, or None if nothing is there.
+        """Return the target of the symlink `name`, or None if nothing is
+        there.
 
-        Raise `Conflict` if the path is unsafe or the leaf is not a symlink.
+        Raise `Conflict` as `path` does, or if `name` is not a symlink.
         """
         path = self.path(name, symlink_leaf=True)
         if not os.path.lexists(path):
@@ -361,10 +387,11 @@ class Files:
         return path
 
     def write_bytes(self, name: str, data: bytes, mode: int = 0o644) -> bool:
-        """Replace `name` atomically with `data`; return whether it changed.
+        """Replace `name` atomically with `data`. Return whether it changed.
 
-        A link at `name` is replaced, never followed. Raise `Conflict` if
-        the path is unsafe or the leaf is a directory.
+        A symlink at `name` is replaced, never followed. Missing directories
+        are created. Raise `Conflict` as `path` does, or if `name` is a
+        directory.
         """
         path = self._replaceable(name)
         if not path.is_symlink() and path.exists():
@@ -397,11 +424,12 @@ class Files:
         return True
 
     def write_link(self, name: str, target: str) -> bool:
-        """Make `name` a symlink to `target` atomically; return whether it changed.
+        """Make `name` a symlink to `target` atomically. Return whether it
+        changed.
 
-        A file or link at `name` is replaced, never followed, and the link
-        gets this identity. Raise `Conflict` if the path is unsafe or the
-        leaf is a directory.
+        A file or a symlink at `name` is replaced, never followed. The link
+        gets the identity. Raise `Conflict` as `path` does, or if `name` is a
+        directory.
         """
         path = self._replaceable(name)
         if path.is_symlink():
@@ -427,7 +455,10 @@ class Files:
 
     @staticmethod
     def sync_dir(path: Path) -> None:
-        """Flush the directory entry changes of `path` to disk."""
+        """Flush the changed entries of the directory `path` to the disk.
+
+        `path` is a real path, not a host path below `root`.
+        """
         descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(descriptor)
@@ -435,9 +466,10 @@ class Files:
             os.close(descriptor)
 
     def zone_exists(self, name: str) -> bool:
-        """Whether `name` is a timezone in the host zoneinfo database.
+        """Return whether `name` is a time zone in `/usr/share/zoneinfo`.
 
-        Raise `Conflict` if `name` resolves outside that database.
+        Raise `Conflict` if `name` leaves that directory, also through a
+        symlink.
         """
         base = self.path("/usr/share/zoneinfo")
         candidate = base / name
@@ -448,8 +480,9 @@ class Files:
         return resolved.is_file()
 
     def metadata_matches(self, name: str, symlink: bool = False) -> bool:
-        """Whether `name` has this identity (and mode 0644 unless `symlink`).
+        """Return whether `name` exists with the identity and mode 0644.
 
+        With `symlink`, `name` can be a symlink and its mode does not count.
         Raise `Conflict` as `path` does.
         """
         path = self.path(name, symlink_leaf=symlink)
@@ -463,9 +496,10 @@ class Files:
         )
 
     def repair_metadata(self, name: str, symlink: bool = False) -> bool:
-        """Restore the identity and mode of `name`; return whether it changed.
+        """Give `name` the identity and mode 0644. Return whether it changed.
 
-        Raise `Conflict` as `path` does.
+        With `symlink`, `name` can be a symlink and its mode stays. Raise
+        `Conflict` as `path` does, and `OSError` if `name` does not exist.
         """
         path = self.path(name, symlink_leaf=symlink)
         if not self.metadata_matches(name, symlink):
@@ -480,10 +514,10 @@ class Files:
         return False
 
     def marker(self, action: str) -> str:
-        """The host path of the pending marker for `action`.
+        """Return the host path of the pending marker of `action`.
 
-        Raise `Conflict` if these files have no `pending_template`. The other
-        marker methods raise the same way, and also as `path` does.
+        Raise `Conflict` without a `pending_template`. The other marker methods
+        raise it too, and also as `path` does.
         """
         if self.pending_template is None:
             raise Conflict(f"no pending marker template for action {action}")
@@ -491,30 +525,38 @@ class Files:
         return self.pending_template.format(action=action)
 
     def pending(self, action: str) -> bool:
-        """Whether the pending marker for `action` exists."""
+        """Return whether the pending marker of `action` exists."""
         name = self.marker(action)
         self.read(name)
 
         return self.path(name).exists()
 
     def mark(self, action: str, value: str = "pending\n") -> None:
-        """Record that `action` has started but not finished."""
+        """Record that `action` started. The marker holds `value` and has mode
+        0600.
+        """
         self.write(self.marker(action), value, 0o600)
 
     def clear(self, action: str) -> None:
-        """Remove the pending marker for `action`."""
+        """Remove the pending marker of `action`, if it exists. Call it after
+        the action ends.
+        """
         path = self.path(self.marker(action))
         if path.exists():
             path.unlink()
             self.sync_dir(path.parent)
 
     def dropin(self, name: str, text: str, *, file_name: str) -> str:
-        """Check that `text` can own `/etc/systemd/<name>.conf.d/<file_name>`.
+        """Return the path `/etc/systemd/<name>.conf.d/<file_name>` for a
+        drop-in with `text`.
 
-        Every other configuration source that systemd reads for `name` must
-        agree with the declared values; the target path is returned. Raise
-        `Conflict` on a disagreeing source, naming it and each value; on a
-        source that `ini` rejects; or on an unsafe target path.
+        It writes nothing. Each other source that systemd reads for `name` must
+        agree with the declared values. A source that is a symlink to
+        `/dev/null` does not count.
+
+        Raise `Conflict` for a source that disagrees, with each value in the
+        message. Also raise it for a source that `ini` rejects, or as `read`
+        does.
         """
         target = f"/etc/systemd/{name}.conf.d/{file_name}"
         desired = ini(text, source=f"declared {name} configuration")
@@ -526,12 +568,14 @@ class Files:
         return target
 
     def systemd_sources(self, name: str) -> list[str]:
-        """The host paths systemd reads for `<name>.conf`, lowest priority first.
+        """Return the host paths that systemd reads for `<name>.conf`, lowest
+        priority first.
 
-        The main file comes from the highest-priority base that has one. Then
-        come the drop-ins, ordered by basename; a basename in a later base
-        replaces the same basename in an earlier one. Raise `Conflict` as
-        `path` does for any of these directories.
+        The main file comes from the base directory with the highest priority.
+        The drop-ins follow in the order of their names. A drop-in hides one
+        with the same name in a lower base directory.
+
+        Raise `Conflict` as `path` does for each of these directories.
         """
         main = next(
             (

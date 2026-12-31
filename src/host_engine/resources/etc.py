@@ -1,4 +1,4 @@
-"""Converge /etc entries."""
+"""Converge and withdraw the files below `/etc`."""
 
 from __future__ import annotations
 
@@ -48,7 +48,11 @@ def original_content(original: Original) -> Content:
 
 
 def named_units(text: str | None, key: str) -> set[str]:
-    """The units that the `key` lines of a unit file name, such as `OnFailure`."""
+    """Return the units that the lines `<key>=` of the unit file `text` name.
+
+    `key` is a setting such as `OnFailure`. An empty line does not reset the
+    set, as it does in systemd.
+    """
     return {
         name
         for line in (text or "").splitlines()
@@ -64,17 +68,23 @@ def content_text(content: Content) -> str:
     return cast(bytes, value).decode(errors="replace") if kind == "file" else ""
 
 
-# environment.etc: the receipt is the only proof that the owner wrote a file.
 class Etc[R: Resources](Store[R]):
-    # What an operator can do about an unmanaged file that stops the deployment.
+    """The files of one receipt. A file belongs to the owner only if the
+    receipt holds it.
+    """
+
     @property
     def unmanaged_hint(self) -> str:
+        """What a message tells the operator to do about an unmanaged file. A
+        subclass can override it.
+        """
         return f"set adopt = true to replace it ({self.owner.name} saves the original)"
 
     def entry_files(self, entry: EtcEntry) -> Files:
-        """Files that write `entry` as the adapter's user and the entry's group.
+        """Return the `Files` that write `entry`: the user of the adapter and
+        the group of the entry.
 
-        Raise `Conflict` if the group does not exist in the target root.
+        Raise `Conflict` if the group is not in `/etc/group`.
         """
         gid = self.group_id(entry["group"])
         if gid is None:
@@ -83,7 +93,11 @@ class Etc[R: Resources](Store[R]):
         return Files(self.files.root, (self.files.identity[0], gid))
 
     def desired_content(self, entry: EtcEntry) -> Content:
-        """What `entry` declares: its text, the bytes of its source, or its target."""
+        """Return the content that `entry` declares: a text, the bytes of a
+        source, or a link target.
+
+        Raise `Conflict` if the source is not a readable file.
+        """
         if entry["target"] is not None:
             return ("link", entry["target"])
 
@@ -107,10 +121,13 @@ class Etc[R: Resources](Store[R]):
 
     @staticmethod
     def entry_mode(entry: EtcEntry) -> int:
+        """Return the declared mode of `entry`, or the fixed mode of a link."""
         return LINK_MODE if entry["target"] is not None else int(entry["mode"], 8)
 
     def matches(self, entry: EtcEntry, files: Files) -> bool:
-        """Whether the path holds `entry` with its mode and identity."""
+        """Return whether the path of `entry` holds its content, mode, user and
+        group.
+        """
         current = self.state(entry["path"])
 
         return current == (
@@ -120,18 +137,27 @@ class Etc[R: Resources](Store[R]):
         )
 
     def same_content(self, entry: EtcEntry) -> bool:
-        """Whether the path holds the content of `entry`, with any mode and owner."""
+        """Return whether the path of `entry` holds its content, with any mode
+        and owner.
+        """
         current = self.state(entry["path"])
 
         return current is not None and current[0] == self.desired_content(entry)
 
     def rewritten(self, entry: EtcEntry) -> bool:
-        """Whether convergence changes a file that the owner wrote before."""
+        """Return whether convergence changes a file that the owner wrote
+        before.
+        """
         return file_key(entry["name"]) in self.records and not self.matches(
             entry, self.entry_files(entry)
         )
 
     def write_content(self, entry: EtcEntry, files: Files) -> bool:
+        """Write the content of `entry` through `files`. Return whether the
+        file changed.
+
+        It writes no record. Use `write_entry` for a managed change.
+        """
         kind, value = self.desired_content(entry)
         if kind == "link":
             return files.write_link(entry["path"], cast(str, value))
@@ -141,7 +167,9 @@ class Etc[R: Resources](Store[R]):
         )
 
     def check_target(self, entry: EtcEntry) -> None:
-        """Raise `Conflict` if a target resolves into the Nix store."""
+        """Raise `Conflict` if `entry` is a link that resolves into the Nix
+        store.
+        """
         if entry["target"] is None:
             return
 
@@ -155,7 +183,7 @@ class Etc[R: Resources](Store[R]):
 
     @staticmethod
     def recorded(record: FileRecord, current: FileState) -> bool:
-        """Whether `current` is the state that `record` left."""
+        """Return whether `current` is the state that `record` describes."""
         content, mode, uid, gid = current
 
         return (content_digest(content), mode, uid, gid) == (
@@ -166,14 +194,16 @@ class Etc[R: Resources](Store[R]):
         )
 
     def desired_entries(self) -> dict[str, EtcEntry]:
+        """Return the declared entries by their record key."""
         return {file_key(entry["name"]): entry for entry in self.desired["etc"]}
 
     def withdrawn(self, purge: bool = False) -> list[FileRecord]:
-        """The records that the manifest no longer declares; all of them on purge.
+        """Return the records that the manifest no longer declares, or all of
+        them on `purge`.
 
         A whole unit comes before the other files, and before the unit that its
-        OnFailure= names. If the run stops in between, no enabled unit lacks a
-        file or a fallback that it needs at the next boot.
+        `OnFailure=` names. If the run stops in between, no enabled unit lacks
+        a file or a fallback at the next boot.
         """
         desired = {} if purge else self.desired_entries()
         records = [record for key, record in self.records.items() if key not in desired]
@@ -194,7 +224,9 @@ class Etc[R: Resources](Store[R]):
         )
 
     def package_owner(self, name: str) -> tuple[str, str] | None:
-        """The pacman package that owns `name`, and its version."""
+        """Return the pacman package that owns the path `name` and its version,
+        or None.
+        """
         owner = self.run("pacman", "-Qqo", name, check=False)
         if owner.returncode != 0:
             return None
@@ -205,7 +237,11 @@ class Etc[R: Resources](Store[R]):
         return package, query[1] if len(query) > 1 else ""
 
     def check_withdrawn(self, record: FileRecord) -> None:
-        """Raise `Conflict` if a withdrawn file changed since the owner wrote it."""
+        """Raise `Conflict` if a withdrawn file changed since the owner wrote
+        it.
+
+        The message names the command that drops the record.
+        """
         key = file_key(record["name"])
         current = self.state(record["path"])
         if (
@@ -220,7 +256,9 @@ class Etc[R: Resources](Store[R]):
             )
 
     def interrupted_write(self, key: str, current: FileState) -> bool:
-        """Whether an earlier run wrote `current` and stopped before its record."""
+        """Return whether an earlier run wrote `current` and stopped before its
+        record.
+        """
         intent = self.intent()
 
         return (
@@ -231,7 +269,18 @@ class Etc[R: Resources](Store[R]):
         )
 
     def check_declared(self, entry: EtcEntry, converging: bool) -> None:
-        """Raise `Conflict` if an unrecorded existing file may not be replaced."""
+        """Raise `Conflict` if the path of `entry` holds a file that must not
+        be replaced.
+
+        A file without a record can be replaced in these cases:
+
+        - It already has the declared content.
+        - The entry sets `adopt`, or `replaces` holds its digest.
+        - An interrupted run wrote it.
+
+        During convergence, a package can also have brought the file after the
+        preflight.
+        """
         self.check_target(entry)
         if file_key(entry["name"]) in self.records:
             return
@@ -260,12 +309,22 @@ class Etc[R: Resources](Store[R]):
             )
 
     def check_host(self) -> None:
-        """Raise `Conflict` on a host that this owner must not change."""
+        """Raise `Conflict` on a host that the owner must not change. A
+        subclass overrides this.
+        """
 
     def before_change(self, path: str) -> None:
-        """Mark the work that a change of `path` needs, before the change."""
+        """Mark the work that a change of `path` needs, before the change. A
+        subclass overrides this.
+        """
 
     def check_etc(self, converging: bool, purge: bool = False) -> None:
+        """Check each withdrawn and each declared file before a change.
+
+        `converging` accepts a file that a package brought after the preflight.
+        `purge` checks all records and no declaration. Raise `Conflict` as
+        `check_host`, `check_withdrawn` and `check_declared` do.
+        """
         self.check_host()
         intent = self.intent()
         busy = intent["key"] if intent and intent["op"] == "withdraw" else None
@@ -278,10 +337,15 @@ class Etc[R: Resources](Store[R]):
                 self.check_declared(entry, converging)
 
     def clear_intent(self) -> None:
+        """Remove the intent after its change and its record are complete."""
         self.remove(self.intent_path)
 
     def recover_intent(self) -> None:
-        """Complete the record of a change that an earlier run interrupted."""
+        """Complete the record of a change that an earlier run interrupted.
+
+        Call it before the first change of a run. Otherwise the next intent
+        replaces the old one.
+        """
         intent = self.intent()
         if intent is None:
             return
@@ -307,6 +371,11 @@ class Etc[R: Resources](Store[R]):
         self.clear_intent()
 
     def saved_original(self, record: FileRecord) -> Original | None:
+        """Return the file that an adoption saved, or None if the owner created
+        the file.
+
+        It can hold secrets. Never print it.
+        """
         if record["original"] is None:
             return None
 
@@ -315,7 +384,11 @@ class Etc[R: Resources](Store[R]):
         )
 
     def save_original(self, name: str, current: FileState) -> str:
-        """Save the file that an adoption replaces; return where it went."""
+        """Save the state `current` of the path `name`. Return the host path of
+        the saved file.
+
+        The saved file has mode 0600, because it can hold secrets.
+        """
         content, mode, uid, gid = current
         owner = self.package_owner(name)
         original: Original = {
@@ -342,6 +415,9 @@ class Etc[R: Resources](Store[R]):
         return saved
 
     def drop(self, key: str) -> None:
+        """Drop the record `key` and its saved original. The managed file stays
+        as it is.
+        """
         record = self.records.pop(key)
         # The receipt first: a record without its original cannot be withdrawn.
         self.save_receipt()
@@ -349,13 +425,25 @@ class Etc[R: Resources](Store[R]):
             self.remove(record["original"])
 
     def owner_created(self, entry: EtcEntry, current: FileState) -> bool:
-        """Whether an unrecorded file is the owner's own, so withdrawal removes it.
+        """Return whether an unrecorded file belongs to the owner, so that a
+        withdrawal removes it.
 
-        A file with the owner's marker in its name is the owner's.
+        It does if its name contains the marker of the owner. A subclass can
+        add cases.
         """
         return self.owner.marker in Path(entry["path"]).name
 
     def write_entry(self, entry: EtcEntry) -> None:
+        """Write one declared file, with its intent, its record and its saved
+        original.
+
+        It marks the reloads and restarts that the change needs. Call
+        `reload_systemd` and `restart_units` later in the same run. A drifted
+        file is replaced, and a result line says so.
+
+        Call `check_etc` before, because this method does not check whether the
+        file can be replaced.
+        """
         key = file_key(entry["name"])
         record = self.records.get(key)
         files = self.entry_files(entry)
@@ -405,10 +493,12 @@ class Etc[R: Resources](Store[R]):
         self.clear_intent()
 
     def mark_unit_work(self, entry: EtcEntry, *, new: bool) -> None:
-        """Mark what a changed unit file or drop-in needs.
+        """Mark the reload or restart that a changed unit file or drop-in
+        needs.
 
-        A new unit starts with its file. A changed one restarts, or reloads
-        when it has reload triggers and must not restart.
+        `new` tells that the file has no record yet. A new unit starts with its
+        file. A changed one restarts, or reloads if it has reload triggers and
+        must not restart.
         """
         unit = entry["unit"]
         if unit is None:
@@ -424,7 +514,9 @@ class Etc[R: Resources](Store[R]):
             self.mark(reload_action(unit))
 
     def mark_readers(self, entry: EtcEntry) -> None:
-        """Mark each unit that reads `entry` through its triggers, if its content changes."""
+        """Mark each unit whose triggers cover `entry`, if the content of the
+        entry changes.
+        """
         if self.same_content(entry):
             return
 
@@ -435,20 +527,27 @@ class Etc[R: Resources](Store[R]):
                 self.mark(reload_action(unit["name"]))
 
     def stale(self, names: list[str]) -> bool:
-        """Whether convergence changes the content of one of these entries."""
+        """Return whether convergence changes the content of one of the entries
+        `names`.
+        """
         return any(
             entry["name"] in names and not self.same_content(entry)
             for entry in self.desired["etc"]
         )
 
     def reloadable(self, name: str) -> bool:
+        """Return whether the declared unit `name` has reload triggers."""
         return any(
             unit["name"] == name and unit["reloads"] is not None
             for unit in self.desired["units"]
         )
 
     def withdraw(self, record: FileRecord) -> None:
-        """Restore the adopted original of a withdrawn file, or remove the file."""
+        """Restore the saved original of a withdrawn file, or remove the file.
+
+        A whole unit is stopped and disabled first. Call `check_withdrawn`
+        before, because this method does not check for a changed file.
+        """
         key = file_key(record["name"])
         save_json(self.files, self.intent_path, {"op": "withdraw", "key": key})
         self.before_change(record["path"])
@@ -486,6 +585,11 @@ class Etc[R: Resources](Store[R]):
         self.clear_intent()
 
     def restore(self, record: FileRecord) -> None:
+        """Put the saved original of `record` back, with its mode and owner.
+
+        It warns if the package that owns the file is newer than the saved
+        original. Raise `Conflict` if the original is missing or invalid.
+        """
         original = self.saved_original(record)
         if original is None:
             raise Conflict(f"the saved original of {record['path']} is missing")
@@ -519,7 +623,9 @@ class Etc[R: Resources](Store[R]):
                 )
 
     def plan_etc(self) -> list[Change]:
-        """The etc writes, adoptions, restores and removals, without content."""
+        """Return the changes of the files. A line never holds the content of a
+        file.
+        """
         changes: list[Change] = []
         for record in self.withdrawn():
             if self.state(record["path"]) is None:
@@ -539,6 +645,7 @@ class Etc[R: Resources](Store[R]):
         return changes
 
     def plan_entry(self, entry: EtcEntry) -> Change:
+        """Return the change of one declared file."""
         path = entry["path"]
         record = self.records.get(file_key(entry["name"]))
         current = self.state(path)
