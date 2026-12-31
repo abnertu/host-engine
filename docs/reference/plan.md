@@ -36,9 +36,15 @@ type Kind = Literal["=", "~", "+", "!", "-"]
 ## `render`
 
 ```python
-def render(changes: Iterable[Change], name: str, *, color: bool = False) -> str
+def render(
+    changes: Iterable[Change],
+    name: str,
+    *,
+    color: bool = False,
+    verbose: bool = False,
+) -> str
 ```
 
 Return one line for each change, then a summary line.
 
-The summary counts the `~` and `+` lines. `name` is the name of the adapter in it.
+The `=` lines need `verbose`. The summary counts the `~` and `+` lines as changes and the `=` lines as unchanged. `name` is the name of the adapter in it.

@@ -71,9 +71,13 @@ def story() -> tuple[Beat, ...]:
             "cat motd.py manifest.json",
             shows=tuple(line.strip() for line in sources.splitlines() if line.strip()),
         ),
-        Beat(plan, shows=("Motd plan: 1 changes.",), changes=("+ /etc/motd",)),
+        Beat(
+            plan,
+            shows=("Motd plan: 1 changes, 0 unchanged.",),
+            changes=("+ /etc/motd",),
+        ),
         Beat("python motd.py manifest.json converge"),
-        Beat(plan, shows=("= /etc/motd", "Motd plan: 0 changes."), changes=()),
+        Beat(plan, shows=("Motd plan: 0 changes, 1 unchanged.",), changes=()),
         Beat("cat /etc/motd", shows=tuple(text.splitlines())),
     )
 

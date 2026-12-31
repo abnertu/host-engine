@@ -17,7 +17,7 @@ class AdapterContext:
 
 The settings of one invocation.
 
-- `verbose`: print each native command and its output.
+- `verbose`: print each native command and its output, and each unchanged resource of a plan.
 - `color`: use terminal colors in the output of the adapter.
 
 ### `AdapterContext.native`

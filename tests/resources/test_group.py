@@ -184,7 +184,7 @@ class RunGroupTests(unittest.TestCase):
                 ):
                     self.assertEqual(run_group(Unprepared), status)
 
-        self.assertEqual(output.getvalue(), "Demo plan: 0 changes.\n")
+        self.assertEqual(output.getvalue(), "Demo plan: 0 changes, 0 unchanged.\n")
 
 
 class Stop(BaseException):

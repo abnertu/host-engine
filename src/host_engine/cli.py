@@ -131,10 +131,10 @@ def phase_runner(
 
     Raises `Conflict` before anything runs when the adapter lacks the phase.
     """
-    color = invocation.context.color
+    context = invocation.context
     match invocation.phase:
         case "plan":
-            return lambda: print_plan(adapter.plan(), name, color=color)
+            return lambda: print_plan(adapter.plan(), name, context)
         case "preflight":
             return lambda: preflight_status(adapter.preflight(), allow_skip=allow_skip)
         case "converge":
@@ -157,9 +157,9 @@ def exit_zero_after(action: Callable[[], None]) -> Callable[[], int]:
     return run
 
 
-def print_plan(changes: list[Change], name: str, *, color: bool) -> int:
+def print_plan(changes: list[Change], name: str, context: AdapterContext) -> int:
     """Print the plan; fail when it holds a conflict."""
-    print(render(changes, name, color=color))
+    print(render(changes, name, color=context.color, verbose=context.verbose))
 
     return 1 if any(change.kind == "!" for change in changes) else 0
 

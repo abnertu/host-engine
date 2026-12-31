@@ -35,18 +35,24 @@ class Change:
     text: str
 
 
-def render(changes: Iterable[Change], name: str, *, color: bool = False) -> str:
+def render(
+    changes: Iterable[Change], name: str, *, color: bool = False, verbose: bool = False
+) -> str:
     """Return one line for each change, then a summary line.
 
-    The summary counts the `~` and `+` lines. `name` is the name of the adapter
+    The `=` lines need `verbose`. The summary counts the `~` and `+` lines as
+    changes and the `=` lines as unchanged. `name` is the name of the adapter
     in it.
     """
     lines: list[str] = []
-    pending = 0
+    pending = unchanged = 0
     for change in changes:
-        lines.append(plan_line(change.kind, change.text, color=color))
         pending += change.kind in PENDING_KINDS
+        unchanged += change.kind == "="
+        if verbose or change.kind != "=":
+            lines.append(plan_line(change.kind, change.text, color=color))
 
-    lines.append(styled(f"{name} plan: {pending} changes.", Style.STRONG, color=color))
+    summary = f"{name} plan: {pending} changes, {unchanged} unchanged."
+    lines.append(styled(summary, Style.STRONG, color=color))
 
     return "\n".join(lines)

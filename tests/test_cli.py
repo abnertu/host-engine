@@ -87,7 +87,7 @@ class CliTests(unittest.TestCase):
         code, output = self.run_plan({})
         self.assertEqual(code, 0)
         self.assertEqual(
-            output.splitlines(), ["= kept", "~ changed", "Fixture plan: 1 changes."]
+            output.splitlines(), ["~ changed", "Fixture plan: 1 changes, 1 unchanged."]
         )
         code, output = self.run_plan({"blocked": True})
         self.assertEqual(code, 1)
@@ -97,6 +97,14 @@ class CliTests(unittest.TestCase):
         self.assertIn("! conflict occurred", output)
         code, output = self.run_plan({}, "--color")
         self.assertIn("\033[33m~ changed\033[0m", output)
+
+    def test_verbose_plan_prints_each_unchanged_resource(self):
+        code, output = self.run_plan({}, "--verbose")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            output.splitlines(),
+            ["= kept", "~ changed", "Fixture plan: 1 changes, 1 unchanged."],
+        )
 
     def test_extra_phases_run_only_when_declared(self):
         class Undeclared(DummyAdapter):
