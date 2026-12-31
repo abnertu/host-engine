@@ -51,7 +51,7 @@ Return the texts of the files that `unit` reads.
 ### `Host.run`
 
 ```python
-def run(self, *args, check=True, **kwargs)
+def run(self, *args: str, check: bool = True, **kwargs: object) -> FakeProcess
 ```
 
 Record the command and run the method with its name.
@@ -61,7 +61,7 @@ Raise `Conflict` if the command fails and `check` is set. Other keyword argument
 ### `Host.systemctl`
 
 ```python
-def systemctl(self, *args)
+def systemctl(self, *args: str) -> tuple[int, str]
 ```
 
 Act as `systemctl`. Return the exit status and the output.
@@ -69,7 +69,7 @@ Act as `systemctl`. Return the exit status and the output.
 ### `Host.query`
 
 ```python
-def query(self, verb, name)
+def query(self, verb: str, name: str) -> tuple[int, str]
 ```
 
 Answer the `systemctl` verbs `show`, `is-enabled` and `is-active` for a unit.
@@ -77,7 +77,7 @@ Answer the `systemctl` verbs `show`, `is-enabled` and `is-active` for a unit.
 ### `Host.tailscale`
 
 ```python
-def tailscale(self, _serve, *args)
+def tailscale(self, _serve: str, *args: str) -> tuple[int, str]
 ```
 
 Act as `tailscale serve`. Return the exit status and the output.
@@ -85,7 +85,7 @@ Act as `tailscale serve`. Return the exit status and the output.
 ### `Host.curl`
 
 ```python
-def curl(self, *args)
+def curl(self, *args: str) -> tuple[int, str]
 ```
 
 Act as curl. Return 22 for an address in `silent`, or else 0.
@@ -93,7 +93,7 @@ Act as curl. Return 22 for an address in `silent`, or else 0.
 ### `Host.pacman`
 
 ```python
-def pacman(self, query, name)
+def pacman(self, query: str, name: str) -> tuple[int, str]
 ```
 
 Act as `pacman` for one query. Each package has the version 1.0.
@@ -106,7 +106,7 @@ class Machine:
         self,
         kind: type[GroupAdapter],
         root: Path,
-        manifest: dict,
+        manifest: Mapping[str, Any],
         reads: dict[str, list[str]],
     )
 ```
@@ -131,7 +131,7 @@ Write the host path `name` with `text`, as an operator does. Return its real pat
 ### `Machine.adapter`
 
 ```python
-def adapter(self, manifest)
+def adapter(self, manifest: Mapping[str, Any]) -> GroupAdapter
 ```
 
 Return a new adapter for `manifest` on this host.
@@ -139,7 +139,7 @@ Return a new adapter for `manifest` on this host.
 ### `Machine.deploy`
 
 ```python
-def deploy(self, manifest)
+def deploy(self, manifest: Mapping[str, Any]) -> bool
 ```
 
 Run the phases of one deployment. Return False if the group is not ready.
@@ -149,7 +149,7 @@ They are `preflight`, `withdraw` and, if the manifest has units, `converge`. Eac
 ### `Machine.uninstall`
 
 ```python
-def uninstall(self, manifest)
+def uninstall(self, manifest: Mapping[str, Any]) -> None
 ```
 
 Run `purgecheck` and `purge`.
@@ -157,7 +157,7 @@ Run `purgecheck` and `purge`.
 ### `Machine.native_state`
 
 ```python
-def native_state(self)
+def native_state(self) -> dict[str, Any]
 ```
 
 Return what the host holds and runs, without the records of the owner.

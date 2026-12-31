@@ -1,4 +1,3 @@
-# pyright: standard
 """A fake host for the tests of a group: systemd, Tailscale Serve, curl and
 pacman.
 """
@@ -7,7 +6,9 @@ import collections
 import copy
 import json
 import os
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from host_engine import AdapterContext, Conflict, FakeNative, FakeProcess, Files
 from host_engine.resources.assets import fingerprint
@@ -68,7 +69,7 @@ class Host(FakeNative):
         """Return the texts of the files that `unit` reads."""
         return [self.text(name) for name in self.reads.get(unit, [])]
 
-    def run(self, *args, check=True, **kwargs):
+    def run(self, *args: str, check: bool = True, **kwargs: object) -> FakeProcess:
         """Record the command and run the method with its name.
 
         Raise `Conflict` if the command fails and `check` is set. Other keyword
@@ -82,7 +83,7 @@ class Host(FakeNative):
 
         return FakeProcess(stdout=out, returncode=code)
 
-    def systemctl(self, *args):
+    def systemctl(self, *args: str) -> tuple[int, str]:
         """Act as `systemctl`. Return the exit status and the output."""
         verb, *units = [a for a in args if not a.startswith("--")]
         if verb == "daemon-reload":
@@ -111,7 +112,7 @@ class Host(FakeNative):
 
         return 0, ""
 
-    def query(self, verb, name):
+    def query(self, verb: str, name: str) -> tuple[int, str]:
         """Answer the `systemctl` verbs `show`, `is-enabled` and `is-active`
         for a unit.
         """
@@ -129,7 +130,7 @@ class Host(FakeNative):
             f"InvocationID={self.starts[name]}\n"
         )
 
-    def tailscale(self, _serve, *args):
+    def tailscale(self, _serve: str, *args: str) -> tuple[int, str]:
         """Act as `tailscale serve`. Return the exit status and the output."""
         if self.tailscale_down:
             return 1, ""
@@ -153,11 +154,11 @@ class Host(FakeNative):
 
         return 0, ""
 
-    def curl(self, *args):
+    def curl(self, *args: str) -> tuple[int, str]:
         """Act as curl. Return 22 for an address in `silent`, or else 0."""
         return (22 if args[-1] in self.silent else 0), ""
 
-    def pacman(self, query, name):
+    def pacman(self, query: str, name: str) -> tuple[int, str]:
         """Act as `pacman` for one query. Each package has the version 1.0."""
         owner = self.owners.get(name)
         if query == "-Qqo":
@@ -183,7 +184,7 @@ class Machine:
         self,
         kind: type[GroupAdapter],
         root: Path,
-        manifest: dict,
+        manifest: Mapping[str, Any],
         reads: dict[str, list[str]],
     ):
         self.kind = kind
@@ -214,13 +215,13 @@ class Machine:
 
         return path
 
-    def adapter(self, manifest):
+    def adapter(self, manifest: Mapping[str, Any]) -> GroupAdapter:
         """Return a new adapter for `manifest` on this host."""
         files = Files(self.root, (os.getuid(), os.getgid()))
 
         return self.kind(copy.deepcopy(manifest), files, self.host, self.context)
 
-    def deploy(self, manifest):
+    def deploy(self, manifest: Mapping[str, Any]) -> bool:
         """Run the phases of one deployment. Return False if the group is not
         ready.
 
@@ -236,12 +237,12 @@ class Machine:
 
         return True
 
-    def uninstall(self, manifest):
+    def uninstall(self, manifest: Mapping[str, Any]) -> None:
         """Run `purgecheck` and `purge`."""
         self.adapter(manifest).purge_check()
         self.adapter(manifest).purge()
 
-    def native_state(self):
+    def native_state(self) -> dict[str, Any]:
         """Return what the host holds and runs, without the records of the
         owner.
 
