@@ -7,6 +7,7 @@ To test the diagnostics of a real command, use `Native` and patch
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 from .native import COMMAND_DIRECTORY, Native
 
@@ -83,3 +84,13 @@ class FakeNative(Native):
             )
 
         return res
+
+
+def write_executable(path: Path, text: str) -> None:
+    """Write a fake program that a test runs, with mode 0755.
+
+    `text` starts with the `#!` line of its interpreter. An existing file is
+    replaced, and a missing parent directory raises `FileNotFoundError`.
+    """
+    path.write_text(text)
+    path.chmod(0o755)

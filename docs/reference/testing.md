@@ -54,3 +54,13 @@ class FakeProcess(CompletedProcess[str]):
 ```
 
 The result of a fake command: its output and its exit status.
+
+## `write_executable`
+
+```python
+def write_executable(path: Path, text: str) -> None
+```
+
+Write a fake program that a test runs, with mode 0755.
+
+`text` starts with the `#!` line of its interpreter. An existing file is replaced, and a missing parent directory raises `FileNotFoundError`.

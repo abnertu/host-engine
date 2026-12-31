@@ -13,6 +13,8 @@ import time
 import unittest
 from pathlib import Path
 
+from host_engine import write_executable
+
 GATE = Path(__file__).resolve().parents[1] / "scripts/wait-for-validation.py"
 
 FAKE_GH = r"""
@@ -53,9 +55,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.repo.mkdir()
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        gh = self.bin / "gh"
-        gh.write_text(f"#!{sys.executable}\n" + FAKE_GH)
-        gh.chmod(0o755)
+        write_executable(self.bin / "gh", f"#!{sys.executable}\n" + FAKE_GH)
         self.env = {
             "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
             "HOME": str(self.root),

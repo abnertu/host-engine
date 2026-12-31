@@ -1,14 +1,16 @@
 # pyright: standard
 """Unit tests for host_engine.testing."""
 
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from pathlib import Path
 from typing import Any, cast
 from unittest import mock
 
 from host_engine import Conflict
-from host_engine.testing import FakeNative, FakeProcess
+from host_engine.testing import FakeNative, FakeProcess, write_executable
 
 
 class TestingTests(unittest.TestCase):
@@ -84,6 +86,12 @@ class TestingTests(unittest.TestCase):
             fake.run()
 
         self.assertEqual(fake.calls, [])
+
+    def test_written_program_is_executable(self):
+        program = Path(self.enterContext(tempfile.TemporaryDirectory())) / "probe"
+        write_executable(program, "#!/bin/sh\necho hi\n")
+        self.assertEqual(program.read_text(), "#!/bin/sh\necho hi\n")
+        self.assertEqual(program.stat().st_mode & 0o777, 0o755)
 
 
 if __name__ == "__main__":

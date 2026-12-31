@@ -57,6 +57,7 @@ An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of it.
 | [`set_hostname`](system.md#set_hostname) | Set the host name through `hostnamectl`. |
 | [`subordinate_allocation`](system.md#subordinate_allocation) | Return the allocation of `user` in the file `path`, or None without one. |
 | [`validate`](manifest.md#validate) | Return `data` as the type `schema` if its keys match exactly. |
+| [`write_executable`](testing.md#write_executable) | Write a fake program that a test runs, with mode 0755. |
 
 ## `host_engine.output`
 

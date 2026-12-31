@@ -47,7 +47,7 @@ if TYPE_CHECKING:
         subordinate_allocation,
     )
     from .systemd import Systemd
-    from .testing import FakeNative, FakeProcess
+    from .testing import FakeNative, FakeProcess, write_executable
     from .toml import dump_toml, parse_toml
 
     __version__: str
@@ -98,6 +98,7 @@ __all__ = [
     "set_hostname",
     "subordinate_allocation",
     "validate",
+    "write_executable",
 ]
 
 # The modules that define the public names. `progress` is last, because it loads
