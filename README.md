@@ -1,8 +1,17 @@
+<!-- Markdown has no centered block and no image width. -->
+<!-- rumdl-disable MD033 MD041 -->
+<div align="center">
+
+<img src="docs/assets/mascot.svg" width="120" alt="The mascot of host-engine, an animal in the form of a gear">
+
 # host-engine
 
 Typed Python library that makes a Linux host match a JSON manifest. It lists each change first, and can undo what you remove from the manifest.
 
 [![Validate](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml/badge.svg?branch=main)](https://github.com/abnertu/host-engine/actions/workflows/validate-library.yml?query=branch%3Amain) [![Python](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fabnertu%2Fhost-engine%2Fmain%2Fpyproject.toml&query=%24.project%5B%27requires-python%27%5D&label=Python&logo=python&logoColor=white&color=3776AB)](https://www.python.org/)
+
+</div>
+<!-- rumdl-enable MD033 MD041 -->
 
 ## What it does
 

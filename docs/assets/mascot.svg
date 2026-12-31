@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 12" shape-rendering="crispEdges">
+  <style>
+    .eyes { animation: blink 4s steps(1) infinite; }
+    @keyframes blink { 94% { opacity: 0; } 98% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .eyes { animation: none; } }
+  </style>
+  <path fill="#3F7553" d="M2 1h2v1h-2zM10 1h2v1h-2zM2 2h1v1h-1zM11 2h1v1h-1zM1 4h1v2h-1zM12 4h1v2h-1zM1 8h1v2h-1zM12 8h1v2h-1zM3 11h2v1h-2zM9 11h2v1h-2z"/>
+  <path fill="#5F9E74" d="M3 2h8v1h-8zM2 3h10v8h-10z"/>
+  <path fill="#B9DDC3" d="M5 0h4v2h-4z"/>
+  <path class="eyes" fill="#1F1D1A" d="M4 5h1v2h-1zM9 5h1v2h-1z"/>
+</svg>
