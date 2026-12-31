@@ -1,4 +1,4 @@
-"""Build adapters that make a host match a declaration that Nix evaluated.
+"""Build adapters that make a Linux host match a JSON manifest.
 
 An adapter subclasses `BaseAdapter`, and `run_adapter_cli` runs one phase of
 it.

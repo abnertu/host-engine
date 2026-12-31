@@ -4,7 +4,7 @@ This page holds the contracts that several names share. The [API reference](refe
 
 ## Ownership
 
-host-engine does the mechanics: safe file replacement, command execution, diagnostics, plan output and the phases of the command line.
+host-engine does the mechanics: file replacement in one step, command execution, diagnostics, plan output and the phases of the command line.
 
 The adapter that uses it owns all policy:
 
