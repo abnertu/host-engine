@@ -171,8 +171,7 @@ def ini(text: str, *, source: str) -> dict[tuple[str, str], str]:
 NO_COMPONENT = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)
 """Errors of a missing component. The last two come only from the root itself."""
 
-# A consumer and a host know this name from before the rename to host-engine.
-TEMPORARY_PREFIX = ".nix-adapter."
+TEMPORARY_PREFIX = ".host-engine."
 SYSTEMD_BASES: tuple[str, ...] = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
 """Where systemd reads configuration, from vendor (lowest) to admin (highest)."""
 

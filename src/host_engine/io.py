@@ -224,8 +224,7 @@ def atomic_write(
         if before_change is not None:
             before_change()
 
-        # A consumer and a host know this name from before the rename to host-engine.
-        temporary = f".nix-adapter-{secrets.token_hex(16)}"
+        temporary = f".host-engine-{secrets.token_hex(16)}"
         fd = os.open(
             temporary,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
