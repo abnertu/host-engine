@@ -26,4 +26,3 @@ The release workflow publishes only a tag whose commit passed `validate-library.
 - It waits up to 40 minutes for that run, and it requires the step that runs the flake checks.
 - A failed run blocks the release. Run the validation again, then start the release workflow again for the same tag.
 - The gate script comes from the branch that you start the workflow on. The checked commit comes from the tag.
-- An older tag can have `check.yml` in place of `validate-library.yml`. The gate accepts both.

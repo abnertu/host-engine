@@ -28,11 +28,6 @@ CURRENT = Contract(
     "Validate the Library on x86_64-linux",
     "Run the Flake Checks",
 )
-LEGACY = Contract(
-    ".github/workflows/check.yml",
-    "Validate the library on x86_64-linux",
-    "Run the flake checks",
-)
 
 
 class GateError(Exception):
@@ -115,17 +110,12 @@ def tag_commit(tag: str, deadline: Deadline) -> str:
 
 
 def tag_contract(sha: str, deadline: Deadline) -> Contract:
-    """Select only an explicit current or historical validation contract."""
-    paths = set(
-        deadline.command(
-            "git", "ls-tree", "--name-only", sha, "--", CURRENT.path, LEGACY.path
-        ).splitlines()
-    )
+    """Require the validation workflow in the tagged tree."""
+    paths = deadline.command(
+        "git", "ls-tree", "--name-only", sha, "--", CURRENT.path
+    ).splitlines()
     if CURRENT.path in paths:
         return CURRENT
-
-    if LEGACY.path in paths:
-        return LEGACY
 
     raise GateError(f"{sha}: no supported validation workflow in the tagged tree")
 
