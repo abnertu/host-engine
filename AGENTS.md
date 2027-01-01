@@ -2,6 +2,11 @@
 
 host-engine is a generic Python library that makes a Linux host match a manifest that Nix evaluated. Its consumers run it as root on live hosts.
 
+## Scope
+
+- Build only the parts that the user named. A part is a command, an option, a package, a tool or a guide.
+- Write each part that a review finding or your own idea asks for as a question to the user. Do not build it. A project otherwise grows beyond its purpose.
+
 ## Ownership
 
 The library does the mechanics, and the adapter that uses it owns all policy. An adapter passes in each path and name of its own, so the library writes state only where an adapter put it.
@@ -80,6 +85,7 @@ A run can stop at each step, and the next run must be able to continue or to und
 ## Validation
 
 - Load the `code-quality` skill before you change code.
+- Prove a result on the program that the user runs, in its version. A test with another copy can pass while the program of the user fails.
 - Validate with `nix flake check`. It runs the unit tests, pyright strict, and the formatter and linter of each language.
 - Format the files with `nix develop -c just fmt`. It also applies the safe lint fixes.
 - Run `nix develop -c just reference` after you change a public name, its signature or its docstring. `nix flake check` fails while `docs/reference/` is stale.
